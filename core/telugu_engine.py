@@ -446,7 +446,7 @@ def get_candidates(raw_buffer: str, max_results: int = 6) -> List[str]:
     if lower_buf in exact_words:
         _add_unique(telugu_cands, seen, exact_words[lower_buf], telugu_limit)
 
-    # Common Telugu word prefix suggestions from offline lexicon
+    # Common Telugu word prefix suggestions from offline lexicon (3+ chars at top)
     if len(lower_buf) >= 3:
         lex_hits = 0
         for k, word in exact_words.items():
@@ -455,14 +455,18 @@ def get_candidates(raw_buffer: str, max_results: int = 6) -> List[str]:
                 _add_unique(telugu_cands, seen, word, telugu_limit)
                 if len(telugu_cands) > before:
                     lex_hits += 1
-        prefix_list = lexicon.get(lower_buf[:3]) or []
-        for word in prefix_list:
-            if lex_hits >= 3:
+
+    # Single bare vowel/consonant: offer long/short or inherent-'a' + dictionary hits
+    if len(tokens) == 1 and tokens[0][0] == "vow":
+        vow_tok = tokens[0][1]
+        for alt in _VOWEL_ALTS.get(vow_tok, []):
+            if alt in VOWELS:
+                _add_unique(telugu_cands, seen, VOWELS[alt], telugu_limit)
+        for k, word in exact_words.items():
+            if len(telugu_cands) >= telugu_limit:
                 break
-            before = len(telugu_cands)
-            _add_unique(telugu_cands, seen, word, telugu_limit)
-            if len(telugu_cands) > before:
-                lex_hits += 1
+            if len(word) > 1 and k.startswith(lower_buf):
+                _add_unique(telugu_cands, seen, word, telugu_limit)
 
     # Single bare consonant: offer inherent-'a' forms + consonant variants first
     # so e.g. 's' includes 'స్', 'స', 'శ', 'ష' before 's'
@@ -484,6 +488,14 @@ def get_candidates(raw_buffer: str, max_results: int = 6) -> List[str]:
         _add_unique(telugu_cands, seen, transliterate_tanglish(prefix + "M"), telugu_limit)
         _add_unique(telugu_cands, seen, _transliterate_tanglish_literal(raw_buffer), telugu_limit)
 
+    # Two-vowel length toggle (e.g. 'Edo'/'edo' -> 'ఏదో', 'emi' -> 'ఏమీ')
+    vow_indices = [idx for idx, (kind, tok) in enumerate(tokens) if kind == "vow" and tok in _VOWEL_ALTS]
+    if len(vow_indices) == 2:
+        combined = [t for _, t in tokens]
+        for idx in vow_indices:
+            combined[idx] = _VOWEL_ALTS[tokens[idx][1]][0]
+        _add_unique(telugu_cands, seen, transliterate_tanglish("".join(combined)), telugu_limit)
+
     # Consonant ambiguity substitutions (retroflex/aspirated/sibilant variants)
     for idx, (kind, tok) in enumerate(tokens):
         if kind == "con" and tok in _CONSONANT_ALTS:
@@ -492,20 +504,18 @@ def get_candidates(raw_buffer: str, max_results: int = 6) -> List[str]:
                 swapped[idx] = alt
                 _add_unique(telugu_cands, seen, transliterate_tanglish("".join(swapped)), telugu_limit)
 
-    # Vowel length alternatives (short <-> long) starting from the last vowel
-    for idx in range(len(tokens) - 1, -1, -1):
-        kind, tok = tokens[idx]
-        if kind == "vow" and tok in _VOWEL_ALTS:
-            for alt in _VOWEL_ALTS[tok]:
-                swapped = [t for _, t in tokens]
-                swapped[idx] = alt
-                _add_unique(telugu_cands, seen, transliterate_tanglish("".join(swapped)), telugu_limit)
+    # Individual vowel length alternatives (first vowel, then subsequent vowels)
+    for idx in vow_indices:
+        for alt in _VOWEL_ALTS[tokens[idx][1]]:
+            swapped = [t for _, t in tokens]
+            swapped[idx] = alt
+            _add_unique(telugu_cands, seen, transliterate_tanglish("".join(swapped)), telugu_limit)
 
     # Trailing bare consonant (e.g. 'telug' -> 'తెలుగ' or 'bhaarat' -> 'భారత')
     if len(tokens) > 1 and tokens[-1][0] == "con":
         _add_unique(telugu_cands, seen, transliterate_tanglish(raw_buffer + "a"), telugu_limit)
 
-    # Common Telugu word suggestions for 2-char inputs if space remains
+    # Common Telugu word suggestions for 2-char prefixes (fill remaining slots)
     if len(lower_buf) == 2:
         for k, word in exact_words.items():
             if len(telugu_cands) >= telugu_limit:

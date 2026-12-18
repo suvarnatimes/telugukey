@@ -249,6 +249,15 @@ class TestTeluguEngine(unittest.TestCase):
         self.assertEqual(namas_cands[0], "నమస్")
         self.assertIn("నమస్కారం", namas_cands)
 
+        self.assertEqual(transliterate_tanglish("Edoe"), "ఏదో")
+        self.assertEqual(transliterate_tanglish("aedoe"), "ఏదో")
+        edo_cands = get_candidates("edo")
+        self.assertEqual(edo_cands[0], "ఎదొ")
+        self.assertEqual(edo_cands[1], "ఏదో")
+        e_cands = get_candidates("e")
+        self.assertIn("ఏ", e_cands)
+        self.assertGreater(len(e_cands), 3)
+
     def test_candidates_raw_english_last_and_unique(self):
         samples = [
             "s", "sa", "t", "d", "n", "l", "k", "g", "ch", "p", "b",
