@@ -62,10 +62,10 @@ MATRAS: Dict[str, str] = {
 CONSONANTS: Dict[str, str] = {
     "k": "క", "kh": "ఖ", "K": "ఖ", "q": "క",
     "g": "గ", "gh": "ఘ", "G": "ఘ",
-    "ng": "ఙ", "~n": "ఙ",
+    "~n": "ఙ",
     "ch": "చ", "c": "చ", "chh": "ఛ", "Ch": "ఛ", "C": "ఛ",
     "j": "జ", "jh": "ఝ", "J": "ఝ", "z": "జ",
-    "ny": "ఞ", "nj": "ఞ",
+    "nj": "ఞ",
     "T": "ట", "Th": "ఠ",
     "D": "డ", "Dh": "ఢ",
     "N": "ణ",
@@ -157,7 +157,7 @@ _CONSONANT_ALTS: Dict[str, List[str]] = {
     "dh": ["d", "Dh", "D"],
     "D": ["d", "Dh", "dh"],
     "Dh": ["D", "dh", "d"],
-    "n": ["N", "ny"],
+    "n": ["N", "nj"],
     "N": ["n"],
     "l": ["L"],
     "L": ["l"],
@@ -241,12 +241,18 @@ def _tokenize_tanglish(text: str) -> List[Tuple[str, str]]:
     return tokens
 
 
-def transliterate_tanglish(text: str) -> str:
-    """Convert a Romanized Tanglish string into Telugu Unicode."""
+# Consonants after which a preceding 'm' or 'n' naturally becomes Anusvara (సున్న - ం)
+_M_SUNNA_NEXT = frozenset("bBpPfkKgGcCjJzTDtdshS")
+_N_SUNNA_NEXT = frozenset("kKgGcCjJzTDtd")
+
+
+def _transliterate(text: str, auto_sunna: bool = True) -> str:
+    """Convert Romanized Tanglish into Telugu Unicode with natural sunna (ం) handling."""
     out: List[str] = []
     i = 0
     n = len(text)
     pending_virama = False
+    in_word = False
 
     while i < n:
         ch = text[i]
@@ -254,6 +260,7 @@ def transliterate_tanglish(text: str) -> str:
         # Inline escape: \word stays English; \\ outputs literal backslash
         if ch == "\\":
             pending_virama = False
+            in_word = False
             i += 1
             if i < n and text[i] == "\\":
                 out.append("\\")
@@ -267,9 +274,30 @@ def transliterate_tanglish(text: str) -> str:
         # Whitespace or punctuation resets syllable state
         if ch.isspace() or (not ch.isalnum() and ch not in ("~", "@")):
             pending_virama = False
+            in_word = False
             out.append(ch)
             i += 1
             continue
+
+        # Automatic natural sunna (ం) for post-vocalic 'm' (word-final or pre-stop)
+        # and pre-stop 'n' (e.g. midhunam -> మిధునం, ambaram -> అంబరం, sambaram -> సంబరం)
+        if auto_sunna and in_word and not pending_virama:
+            next_ch = text[i + 1] if i + 1 < n else ""
+            is_word_end = (i + 1 == n) or next_ch.isspace() or (
+                not next_ch.isalnum() and next_ch not in ("~", "@")
+            )
+            if ch == "m" and (i == 0 or text[i - 1] not in ("m", "M")):
+                if is_word_end or next_ch in _M_SUNNA_NEXT:
+                    out.append(ANUSVARA)
+                    pending_virama = False
+                    i += 1
+                    continue
+            elif ch == "n" and (i == 0 or text[i - 1] not in ("n", "N")):
+                if next_ch in _N_SUNNA_NEXT:
+                    out.append(ANUSVARA)
+                    pending_virama = False
+                    i += 1
+                    continue
 
         # 1. Check modifiers (M, H, @)
         matched_mod = None
@@ -279,6 +307,7 @@ def transliterate_tanglish(text: str) -> str:
                 break
         if matched_mod:
             pending_virama = False
+            in_word = True
             out.append(MODIFIERS[matched_mod])
             i += len(matched_mod)
             continue
@@ -293,6 +322,7 @@ def transliterate_tanglish(text: str) -> str:
             base = CONSONANTS[matched_con]
             out.append(base + VIRAMA)
             pending_virama = True
+            in_word = True
             i += len(matched_con)
             continue
 
@@ -309,15 +339,27 @@ def transliterate_tanglish(text: str) -> str:
             else:
                 out.append(VOWELS[matched_vow])
             pending_virama = False
+            in_word = True
             i += len(matched_vow)
             continue
 
         # 4. Fallback (digits or unmapped ASCII)
         pending_virama = False
+        in_word = False
         out.append(ch)
         i += 1
 
     return "".join(out)
+
+
+def transliterate_tanglish(text: str) -> str:
+    """Convert a Romanized Tanglish string into Telugu Unicode."""
+    return _transliterate(text, auto_sunna=True)
+
+
+def _transliterate_tanglish_literal(text: str) -> str:
+    """Literal Tanglish conversion without automatic nasal->sunna replacement."""
+    return _transliterate(text, auto_sunna=False)
 
 
 _KEYMAP_CACHE: Optional[Dict[str, Any]] = None
@@ -394,22 +436,28 @@ def get_candidates(raw_buffer: str, max_results: int = 6) -> List[str]:
     exact_words: Dict[str, str] = lexicon.get("words", {})
     lower_buf = raw_buffer.lower()
 
-    # Exact word dictionary hit (e.g. namaskaram -> నమస్కారం, andhra -> ఆంధ్ర)
+    # 2nd option when auto-sunna changed a word: preserve the literal మ్/న్ form
+    # right in position #2 as requested (e.g., మిధునం -> 2. మిధునమ్)
+    literal = _transliterate_tanglish_literal(raw_buffer)
+    if literal != primary:
+        _add_unique(telugu_cands, seen, literal, telugu_limit)
+
+    # Exact word dictionary hit (e.g. andhra -> ఆంధ్ర, telangana -> తెలంగాణ)
     if lower_buf in exact_words:
         _add_unique(telugu_cands, seen, exact_words[lower_buf], telugu_limit)
 
-    # Common Telugu word prefix suggestions from offline lexicon for 3+ char partials
+    # Common Telugu word prefix suggestions from offline lexicon
     if len(lower_buf) >= 3:
         lex_hits = 0
         for k, word in exact_words.items():
-            if k.startswith(lower_buf) and lex_hits < 2:
+            if k.startswith(lower_buf) and lex_hits < 3:
                 before = len(telugu_cands)
                 _add_unique(telugu_cands, seen, word, telugu_limit)
                 if len(telugu_cands) > before:
                     lex_hits += 1
         prefix_list = lexicon.get(lower_buf[:3]) or []
         for word in prefix_list:
-            if lex_hits >= 2:
+            if lex_hits >= 3:
                 break
             before = len(telugu_cands)
             _add_unique(telugu_cands, seen, word, telugu_limit)
@@ -430,25 +478,11 @@ def get_candidates(raw_buffer: str, max_results: int = 6) -> List[str]:
         if con_tok in ("n", "m"):
             _add_unique(telugu_cands, seen, ANUSVARA, telugu_limit)
 
-    # Pre-consonantal 'n'/'m' -> anusvara (e.g., 'andam' -> 'అందం', 'manchi' -> 'మంచి')
-    if len(tokens) >= 2:
-        for idx in range(len(tokens) - 1):
-            kind, tok = tokens[idx]
-            next_kind, _ = tokens[idx + 1]
-            if kind == "con" and tok in ("n", "m") and next_kind == "con":
-                swapped = [t for _, t in tokens]
-                swapped[idx] = "M"
-                if tokens[-1] in (("con", "n"), ("con", "m")):
-                    swapped_both = list(swapped)
-                    swapped_both[-1] = "M"
-                    _add_unique(telugu_cands, seen, transliterate_tanglish("".join(swapped_both)), telugu_limit)
-                _add_unique(telugu_cands, seen, transliterate_tanglish("".join(swapped)), telugu_limit)
-
-    # Trailing nasal: 'n'/'m' at end of word -> anusvara (ం) & inherent vowel
+    # Trailing nasal: 'n'/'m' at end of word -> sunna (ం) & literal virama
     if tokens and tokens[-1] in (("con", "n"), ("con", "m")) and len(tokens) > 1:
         prefix = "".join(tok for _, tok in tokens[:-1])
         _add_unique(telugu_cands, seen, transliterate_tanglish(prefix + "M"), telugu_limit)
-        _add_unique(telugu_cands, seen, transliterate_tanglish(prefix + tokens[-1][1] + "a"), telugu_limit)
+        _add_unique(telugu_cands, seen, _transliterate_tanglish_literal(raw_buffer), telugu_limit)
 
     # Consonant ambiguity substitutions (retroflex/aspirated/sibilant variants)
     for idx, (kind, tok) in enumerate(tokens):
@@ -470,6 +504,14 @@ def get_candidates(raw_buffer: str, max_results: int = 6) -> List[str]:
     # Trailing bare consonant (e.g. 'telug' -> 'తెలుగ' or 'bhaarat' -> 'భారత')
     if len(tokens) > 1 and tokens[-1][0] == "con":
         _add_unique(telugu_cands, seen, transliterate_tanglish(raw_buffer + "a"), telugu_limit)
+
+    # Common Telugu word suggestions for 2-char inputs if space remains
+    if len(lower_buf) == 2:
+        for k, word in exact_words.items():
+            if len(telugu_cands) >= telugu_limit:
+                break
+            if k.startswith(lower_buf):
+                _add_unique(telugu_cands, seen, word, telugu_limit)
 
     # Mandatory rule: exact raw English input is ALWAYS the last option
     return telugu_cands[:telugu_limit] + [raw_buffer]

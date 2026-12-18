@@ -3,7 +3,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-VERSION="1.2.0"
+VERSION="1.3.0"
 PKG_NAME="telugu-dual-keyboard_${VERSION}_all"
 BUILD_ROOT="$(mktemp -d)"
 STAGE="$BUILD_ROOT/$PKG_NAME"

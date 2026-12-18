@@ -74,9 +74,9 @@ class TestTeluguEngine(unittest.TestCase):
     def test_all_consonants_with_inherent_a(self):
         cases = [
             ("ka", "క"), ("kha", "ఖ"), ("Ka", "ఖ"),
-            ("ga", "గ"), ("gha", "ఘ"), ("Ga", "ఘ"), ("nga", "ఙ"),
+            ("ga", "గ"), ("gha", "ఘ"), ("Ga", "ఘ"), ("~na", "ఙ"),
             ("cha", "చ"), ("chha", "ఛ"), ("Cha", "ఛ"),
-            ("ja", "జ"), ("jha", "ఝ"), ("Ja", "ఝ"), ("nya", "ఞ"),
+            ("ja", "జ"), ("jha", "ఝ"), ("Ja", "ఝ"), ("nja", "ఞ"),
             ("Ta", "ట"), ("Tha", "ఠ"), ("Da", "డ"), ("Dha", "ఢ"), ("Na", "ణ"),
             ("ta", "త"), ("tha", "థ"), ("da", "ద"), ("dha", "ధ"), ("na", "న"),
             ("pa", "ప"), ("pha", "ఫ"), ("fa", "ఫ"), ("ba", "బ"), ("bha", "భ"), ("ma", "మ"),
@@ -107,6 +107,12 @@ class TestTeluguEngine(unittest.TestCase):
         self.assertEqual(transliterate_tanglish("lakShmi"), "లక్ష్మి")
         self.assertEqual(transliterate_tanglish("duHkhaM"), "దుఃఖం")
         self.assertEqual(transliterate_tanglish("aa@"), "ఆఁ")
+        # Natural sunna (ం) words without needing Shift+M
+        self.assertEqual(transliterate_tanglish("midhunam"), "మిధునం")
+        self.assertEqual(transliterate_tanglish("ambaram"), "అంబరం")
+        self.assertEqual(transliterate_tanglish("sambaram"), "సంబరం")
+        self.assertEqual(transliterate_tanglish("bangaaram"), "బంగారం")
+        self.assertEqual(transliterate_tanglish("dhanyavaadaalu"), "ధన్యవాదాలు")
 
     def test_inline_escape(self):
         self.assertEqual(transliterate_tanglish("\\laptop telugu"), "laptop తెలుగు")
@@ -223,7 +229,21 @@ class TestTeluguEngine(unittest.TestCase):
         self.assertIn("సా", sa_cands)
 
         andam_cands = get_candidates("andam")
-        self.assertIn("అందం", andam_cands)
+        self.assertEqual(andam_cands[0], "అందం")
+        self.assertIn("అన్దమ్", andam_cands)
+
+        midhunam_cands = get_candidates("midhunam")
+        self.assertEqual(midhunam_cands[0], "మిధునం")
+        self.assertEqual(midhunam_cands[1], "మిధునమ్")
+        self.assertEqual(midhunam_cands[-1], "midhunam")
+
+        ambaram_cands = get_candidates("ambaram")
+        self.assertEqual(ambaram_cands[0], "అంబరం")
+        self.assertEqual(ambaram_cands[1], "అమ్బరమ్")
+
+        sambaram_cands = get_candidates("sambaram")
+        self.assertEqual(sambaram_cands[0], "సంబరం")
+        self.assertEqual(sambaram_cands[1], "సమ్బరమ్")
 
         namas_cands = get_candidates("namas")
         self.assertEqual(namas_cands[0], "నమస్")
