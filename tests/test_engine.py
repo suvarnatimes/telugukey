@@ -288,6 +288,13 @@ class TestTeluguEngine(unittest.TestCase):
         self.assertFalse(res_digit.consumed)
         self.assertEqual(eng4.raw_buffer, "")
 
+        # 5. Punctuation (?, /, ", ') immediately after a Telugu word commits cleanly with no extra space
+        for punct in ("?", "/", '"', "'"):
+            eng5 = TeluguKeyboardEngine(InputMode.TANGLISH)
+            out5 = replay_keys(eng5, list("amma") + [punct])
+            self.assertEqual(out5, f"అమ్మ{punct}")
+            self.assertEqual(eng5.raw_buffer, "")
+
 
 if __name__ == "__main__":
     unittest.main()

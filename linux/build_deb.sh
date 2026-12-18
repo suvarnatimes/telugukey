@@ -3,7 +3,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-VERSION="1.1.0"
+VERSION="1.2.0"
 PKG_NAME="telugu-dual-keyboard_${VERSION}_all"
 BUILD_ROOT="$(mktemp -d)"
 STAGE="$BUILD_ROOT/$PKG_NAME"
@@ -105,11 +105,15 @@ if command -v update-desktop-database >/dev/null 2>&1; then
 fi
 
 if command -v ibus >/dev/null 2>&1; then
-  if [ -n "${SUDO_USER:-}" ]; then
-    su - "$SUDO_USER" -c "ibus restart" >/dev/null 2>&1 || true
-  else
-    ibus restart >/dev/null 2>&1 || true
-  fi
+  for uid_dir in /run/user/*; do
+    [ -S "$uid_dir/bus" ] || continue
+    uid="$(basename "$uid_dir")"
+    user_name="$(id -nu "$uid" 2>/dev/null || true)"
+    [ -n "$user_name" ] || continue
+    if pgrep -u "$uid" -x ibus-daemon >/dev/null 2>&1; then
+      su - "$user_name" -c "DBUS_SESSION_BUS_ADDRESS=unix:path=$uid_dir/bus DISPLAY=:0 ibus restart" >/dev/null 2>&1 || true
+    fi
+  done
 fi
 
 exit 0
@@ -127,11 +131,15 @@ if command -v update-desktop-database >/dev/null 2>&1; then
   update-desktop-database /usr/share/applications >/dev/null 2>&1 || true
 fi
 if command -v ibus >/dev/null 2>&1; then
-  if [ -n "${SUDO_USER:-}" ]; then
-    su - "$SUDO_USER" -c "ibus restart" >/dev/null 2>&1 || true
-  else
-    ibus restart >/dev/null 2>&1 || true
-  fi
+  for uid_dir in /run/user/*; do
+    [ -S "$uid_dir/bus" ] || continue
+    uid="$(basename "$uid_dir")"
+    user_name="$(id -nu "$uid" 2>/dev/null || true)"
+    [ -n "$user_name" ] || continue
+    if pgrep -u "$uid" -x ibus-daemon >/dev/null 2>&1; then
+      su - "$user_name" -c "DBUS_SESSION_BUS_ADDRESS=unix:path=$uid_dir/bus DISPLAY=:0 ibus restart" >/dev/null 2>&1 || true
+    fi
+  done
 fi
 
 exit 0

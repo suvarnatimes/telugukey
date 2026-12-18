@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/suvarnatimes/telugukey/releases/latest"><strong>Download Latest Release (v1.1.0)</strong></a> ·
+  <a href="https://github.com/suvarnatimes/telugukey/releases/latest"><strong>Download Latest Release (v1.2.0)</strong></a> ·
   <a href="docs/tanglish-guide.md">Tanglish Guide</a> ·
   <a href="docs/inscript-keymap.md">InScript Keymap</a> ·
   <a href="docs/troubleshooting.md">Troubleshooting</a>
@@ -17,8 +17,9 @@
 
 ---
 
-## What's New in v1.1.0
-- **Live Pre-edit + Smart Candidate Window**: While typing Tanglish, a compact non-focus-stealing popup displays your raw English pre-edit buffer at the top (`sa`, `namas`) and a numbered list of smart Telugu suggestions below (`1. స · 2. శ · 3. ష · 4. సా · 5. sa`).
+## What's New in v1.2.0
+- **Live Pre-edit + Smart Candidate Window**: While typing Tanglish, a sleek non-focus-stealing floating popup displays your raw English pre-edit buffer at the top (`sa`, `namas`) and a numbered list of smart Telugu suggestions below (`1. స · 2. శ · 3. ష · 4. సా · 5. sa`) across **all** Linux X11/Wayland apps and Windows.
+- **Seamless Punctuation (`?`, `/`, `"`, `'`)**: Typing punctuation with `Shift` right after a Telugu word (`అమ్మ?`, `అమ్మ/`, `అమ్మ"`) now commits cleanly in one atomic step with no unintended space.
 - **No Shift Memorization Needed**: Ambiguous consonants (`s` -> `స`/`శ`/`ష`, `t` -> `త`/`ట`/`థ`/`ఠ`, `d` -> `ద`/`డ`/`ధ`/`ఢ`, `n` -> `న`/`ణ`, `l` -> `ల`/`ళ`), vowel lengths, trailing nasals (`andam` -> `అందం`), and common Telugu words are automatically suggested.
 - **Raw English Always Last**: Your exact typed English word is always placed as the **final candidate** so you can pick it with a number key, arrow keys, or mouse click whenever you want an English word mid-sentence.
 
@@ -52,15 +53,15 @@ Grab the ready-to-install packages from the [**GitHub Releases**](https://github
 | :--- | :--- | :--- |
 | **Windows 10 / 11 (Installer)** | `TeluguDualKeyboard-Setup.exe` | Start Menu & Desktop shortcuts, optional Run at Startup, clean uninstaller |
 | **Windows 10 / 11 (Portable)** | `TeluguDualKeyboard.exe` | Standalone executable, no installation required |
-| **Ubuntu / Debian / Mint** | `telugu-dual-keyboard_1.1.0_all.deb` | Installs both native **IBus Engine** and **Standalone Desktop Pad** |
+| **Ubuntu / Debian / Mint** | `telugu-dual-keyboard_1.2.0_all.deb` | Installs both native **IBus Engine** and **Standalone Desktop Pad** |
 | **Fedora / Arch / Other Linux** | `TeluguDualKeyboard-Linux.tar.gz` | Universal archive with install & uninstall scripts |
 
 ---
 
-## Installation & Upgrading from v1.0.0
+## Installation & Upgrading
 
 ### Windows (10 / 11)
-- **Installer (Install or Upgrade):** Download and run **`TeluguDualKeyboard-Setup.exe`** from [Releases](https://github.com/suvarnatimes/telugukey/releases/latest). Close the running `v1.0.0` HUD bar first (or let the installer overwrite cleanly).
+- **Installer (Install or Upgrade):** Download and run **`TeluguDualKeyboard-Setup.exe`** from [Releases](https://github.com/suvarnatimes/telugukey/releases/latest). Close any running HUD bar first (or let the installer overwrite cleanly).
 - **Portable:** Download **`TeluguDualKeyboard.exe`** and double-click to launch the floating HUD (`తె` / `అ` / `EN`) and Candidate Window.
 - **From Source (Python 3.10+):**
   ```bat
@@ -68,11 +69,10 @@ Grab the ready-to-install packages from the [**GitHub Releases**](https://github
   ```
 
 ### Linux (Ubuntu, Debian, Linux Mint)
-1. Download **`telugu-dual-keyboard_1.1.0_all.deb`** from [Releases](https://github.com/suvarnatimes/telugukey/releases/latest).
-2. Install or upgrade cleanly over `v1.0.0`:
+1. Download **`telugu-dual-keyboard_1.2.0_all.deb`** from [Releases](https://github.com/suvarnatimes/telugukey/releases/latest).
+2. Install or upgrade cleanly:
    ```bash
-   sudo apt install ./telugu-dual-keyboard_1.1.0_all.deb
-   ibus restart
+   sudo apt install ./telugu-dual-keyboard_1.2.0_all.deb
    ```
 3. Enable the system-wide IBus input source (first-time setup):
    - Open **Settings -> Keyboard -> Input Sources -> Add (`+`)** -> search **Telugu** -> select **Telugu Dual (Tanglish + Direct)**.

@@ -40,9 +40,15 @@ KEYEVENTF_KEYUP = 0x0002
 KEYEVENTF_UNICODE = 0x0004
 
 GWL_EXSTYLE = -20
+GWLP_HWNDPARENT = -8
 WS_EX_TOPMOST = 0x00000008
 WS_EX_TOOLWINDOW = 0x00000080
 WS_EX_NOACTIVATE = 0x08000000
+HWND_TOPMOST = -1
+SWP_NOSIZE = 0x0001
+SWP_NOMOVE = 0x0002
+SWP_NOACTIVATE = 0x0010
+SWP_SHOWWINDOW = 0x0040
 
 VK_BACK = 0x08
 VK_TAB = 0x09
@@ -234,7 +240,10 @@ def get_caret_screen_pos() -> tuple[int, int] | None:
         return None
     if not gti.hwndCaret:
         return None
-    pt = wintypes.POINT(gti.rcCaret.left, gti.rcCaret.bottom)
+    rc = gti.rcCaret
+    if rc.left == 0 and rc.top == 0 and rc.right == 0 and rc.bottom == 0:
+        return None
+    pt = wintypes.POINT(rc.left, rc.bottom)
     if not user32.ClientToScreen(gti.hwndCaret, ctypes.byref(pt)):
         return None
     if pt.x == 0 and pt.y == 0:
@@ -243,7 +252,7 @@ def get_caret_screen_pos() -> tuple[int, int] | None:
 
 
 def make_noactivate_topmost(win: tk.Toplevel) -> None:
-    """Apply WS_EX_NOACTIVATE + WS_EX_TOOLWINDOW so clicking the popup never steals focus."""
+    """Apply WS_EX_NOACTIVATE + WS_EX_TOOLWINDOW and detach owner so popup never hides or steals focus."""
     try:
         win.update_idletasks()
         hwnd = win.winfo_id()
@@ -252,11 +261,16 @@ def make_noactivate_topmost(win: tk.Toplevel) -> None:
             user32.SetWindowLongPtrW(
                 hwnd, GWL_EXSTYLE, style | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST
             )
+            user32.SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, 0)
         else:
             style = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
             user32.SetWindowLongW(
                 hwnd, GWL_EXSTYLE, style | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST
             )
+            user32.SetWindowLongW(hwnd, GWLP_HWNDPARENT, 0)
+        user32.SetWindowPos(
+            hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE
+        )
     except Exception:
         pass
 
@@ -358,11 +372,17 @@ class CandidatePopup:
         if caret is not None:
             x, y = caret
         else:
-            # Anchor cleanly right above the floating HUD bar
-            hud_x = self.parent.winfo_x()
-            hud_y = self.parent.winfo_y()
-            x = hud_x
-            y = hud_y - ph - 8
+            # Anchor above the HUD bar if visible, or bottom-center if HUD is minimized
+            try:
+                is_iconic = self.parent.state() == "iconic" or self.parent.winfo_y() < -1000
+            except tk.TclError:
+                is_iconic = True
+            if is_iconic:
+                x = (sw - pw) // 2
+                y = sh - ph - 72
+            else:
+                x = self.parent.winfo_x()
+                y = self.parent.winfo_y() - ph - 8
 
         x = max(8, min(x, sw - pw - 8))
         y = max(8, min(y, sh - ph - 8))
@@ -372,6 +392,18 @@ class CandidatePopup:
             self.win.deiconify()
             make_noactivate_topmost(self.win)
             self._visible = True
+        try:
+            user32.SetWindowPos(
+                self.win.winfo_id(),
+                HWND_TOPMOST,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+            )
+        except Exception:
+            pass
 
     def hide(self) -> None:
         if self._visible:
@@ -818,7 +850,9 @@ class TeluguWindowsApp:
                         self.root.after(0, self._refresh_popup_only)
                         return 1
                     if res.backspaces or res.insert_text:
-                        send_diff(res.backspaces, res.insert_text)
+                        send_diff(res.backspaces, res.insert_text + ch)
+                        self.root.after(0, self._refresh_popup_only)
+                        return 1
                     self.root.after(0, self._refresh_popup_only)
 
         return user32.CallNextHookEx(self.hook_id, nCode, wParam, lParam)
