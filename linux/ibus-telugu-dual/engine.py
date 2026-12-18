@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """
 IBus Engine for Dual-Mode Telugu Keyboard (Tanglish + Direct InScript + Skip)
+Features Google Input Tools-style live pre-edit + IBus.LookupTable candidates.
 Works on Ubuntu, Fedora, Debian, Arch (X11 and Wayland).
 """
 
@@ -13,9 +14,10 @@ gi.require_version("IBus", "1.0")
 from gi.repository import GLib, IBus  # noqa: E402
 
 for candidate in (
+    Path(__file__).resolve().parent,
+    Path(__file__).resolve().parent.parent.parent,
     Path("/usr/share/ibus-telugu-dual"),
     Path("/usr/local/share/ibus-telugu-dual"),
-    Path(__file__).resolve().parent.parent.parent,
 ):
     if (candidate / "core" / "telugu_engine.py").exists():
         sys.path.insert(0, str(candidate))
@@ -35,11 +37,14 @@ def _find_icon() -> str:
     return ""
 
 
-NAV_COMMIT_KEYVALS = {
+ARROW_KEYVALS = {
     IBus.KEY_Left,
     IBus.KEY_Right,
     IBus.KEY_Up,
     IBus.KEY_Down,
+}
+
+NAV_COMMIT_KEYVALS = {
     IBus.KEY_Home,
     IBus.KEY_End,
     IBus.KEY_Page_Up,
@@ -53,6 +58,8 @@ class TeluguDualIBusEngine(IBus.Engine):
         super().__init__()
         self.te_engine = TeluguKeyboardEngine(InputMode.TANGLISH)
         self.icon_path = _find_icon()
+        self.lookup_table = IBus.LookupTable.new(6, 0, True, True)
+        self.lookup_table.set_orientation(IBus.Orientation.HORIZONTAL)
 
         self.prop_list = IBus.PropList()
         self.sub_props = IBus.PropList()
@@ -121,9 +128,8 @@ class TeluguDualIBusEngine(IBus.Engine):
 
         self.update_property(self.mode_prop)
 
-    def _show_preedit(self, text: str) -> None:
+    def _show_preedit_text(self, text: str) -> None:
         ibus_text = IBus.Text.new_from_string(text)
-        # Underline preedit cleanly on X11 and Wayland toolkits
         ibus_text.append_attribute(
             IBus.AttrType.UNDERLINE,
             IBus.AttrUnderline.SINGLE,
@@ -137,11 +143,57 @@ class TeluguDualIBusEngine(IBus.Engine):
         else:
             self.update_preedit_text(ibus_text, len(text), True)
 
-    def _commit_pending(self) -> None:
-        if self.te_engine.preedit_telugu:
-            self.commit_text(IBus.Text.new_from_string(self.te_engine.preedit_telugu))
-        self.te_engine.reset_buffer()
+    def _refresh_preedit_and_lookup(self) -> None:
+        raw = self.te_engine.raw_buffer
+        if not raw:
+            self.hide_preedit_text()
+            self.hide_lookup_table()
+            self.hide_auxiliary_text()
+            return
+
+        if self.te_engine.inline_escape:
+            self._show_preedit_text(self.te_engine.preedit_telugu or "\\")
+            self.hide_lookup_table()
+            self.hide_auxiliary_text()
+            return
+
+        cands = self.te_engine.get_candidates()
+        sel = self.te_engine.selected_index
+        if cands and 0 <= sel < len(cands):
+            display_text = cands[sel]
+        else:
+            display_text = self.te_engine.preedit_telugu or raw
+
+        self._show_preedit_text(display_text)
+        self.update_auxiliary_text(IBus.Text.new_from_string(f"Tanglish: {raw}"), True)
+
+        self.lookup_table.clear()
+        for cand in cands:
+            self.lookup_table.append_candidate(IBus.Text.new_from_string(cand))
+        if cands:
+            self.lookup_table.set_cursor_pos(sel)
+            self.update_lookup_table(self.lookup_table, True)
+        else:
+            self.hide_lookup_table()
+
+    def _hide_all_popups(self) -> None:
         self.hide_preedit_text()
+        self.hide_lookup_table()
+        self.hide_auxiliary_text()
+
+    def _commit_pending(self) -> None:
+        if self.te_engine.raw_buffer:
+            if self.te_engine.inline_escape:
+                if self.te_engine.preedit_telugu:
+                    self.commit_text(IBus.Text.new_from_string(self.te_engine.preedit_telugu))
+                self.te_engine.reset_buffer()
+            else:
+                res = self.te_engine.commit_candidate(self.te_engine.selected_index)
+                if res.committed_text:
+                    self.commit_text(IBus.Text.new_from_string(res.committed_text))
+        else:
+            self.te_engine.reset_buffer()
+        self._hide_all_popups()
 
     def do_enable(self) -> None:
         self.register_properties(self.prop_list)
@@ -152,7 +204,7 @@ class TeluguDualIBusEngine(IBus.Engine):
 
     def do_reset(self) -> None:
         self.te_engine.reset_buffer()
-        self.hide_preedit_text()
+        self._hide_all_popups()
 
     def do_focus_in(self) -> None:
         self.register_properties(self.prop_list)
@@ -160,6 +212,14 @@ class TeluguDualIBusEngine(IBus.Engine):
 
     def do_focus_out(self) -> None:
         self._commit_pending()
+
+    def do_candidate_clicked(self, index: int, button: int, state: int) -> None:
+        if not self.te_engine.raw_buffer:
+            return
+        res = self.te_engine.commit_candidate(index)
+        if res.committed_text:
+            self.commit_text(IBus.Text.new_from_string(res.committed_text))
+        self._hide_all_popups()
 
     def do_property_activate(self, prop_name: str, state: int) -> None:
         if prop_name == "mode.tanglish" and state == IBus.PropState.CHECKED:
@@ -206,7 +266,7 @@ class TeluguDualIBusEngine(IBus.Engine):
             return True
 
         if ctrl or alt:
-            if self.te_engine.preedit_telugu:
+            if self.te_engine.raw_buffer:
                 self._commit_pending()
             return False
 
@@ -216,27 +276,35 @@ class TeluguDualIBusEngine(IBus.Engine):
         if keyval == IBus.KEY_Escape:
             if self.te_engine.raw_buffer or self.te_engine.preedit_telugu:
                 self.te_engine.reset_buffer()
-                self.hide_preedit_text()
+                self._hide_all_popups()
                 return True
             return False
 
+        if keyval in ARROW_KEYVALS:
+            if self.te_engine.raw_buffer and not self.te_engine.inline_escape:
+                delta = 1 if keyval in (IBus.KEY_Down, IBus.KEY_Right) else -1
+                self.te_engine.move_selection(delta)
+                self._refresh_preedit_and_lookup()
+                return True
+            if self.te_engine.raw_buffer:
+                self._commit_pending()
+            return False
+
         if keyval in NAV_COMMIT_KEYVALS:
-            if self.te_engine.preedit_telugu or self.te_engine.raw_buffer:
+            if self.te_engine.raw_buffer:
                 self._commit_pending()
             return False
 
         if keyval == IBus.KEY_BackSpace:
             res = self.te_engine.process_key("BACKSPACE")
             if res.consumed:
-                if res.preedit_text:
-                    self._show_preedit(res.preedit_text)
-                else:
-                    self.hide_preedit_text()
+                self._refresh_preedit_and_lookup()
                 return True
             return False
 
         if keyval in (IBus.KEY_space, IBus.KEY_Return, IBus.KEY_KP_Enter, IBus.KEY_Tab):
-            self._commit_pending()
+            if self.te_engine.raw_buffer:
+                self._commit_pending()
             return False
 
         uni = IBus.keyval_to_unicode(keyval)
@@ -254,24 +322,23 @@ class TeluguDualIBusEngine(IBus.Engine):
                 return True
             return False
 
-        # Tanglish mode: live preedit syllable composition
-        if ch == "\\" and self.te_engine.preedit_telugu and not self.te_engine.inline_escape:
+        # Tanglish mode: live pre-edit + LookupTable candidates
+        if ch == "\\" and self.te_engine.raw_buffer and not self.te_engine.inline_escape:
             self._commit_pending()
 
         res = self.te_engine.process_key(ch)
         if res.consumed:
-            if res.preedit_text:
-                self._show_preedit(res.preedit_text)
-            elif self.te_engine.inline_escape:
-                self._show_preedit("\\")
-            elif res.insert_text:
-                self.hide_preedit_text()
-                self.commit_text(IBus.Text.new_from_string(res.insert_text))
+            if res.committed_text and not self.te_engine.raw_buffer:
+                self._hide_all_popups()
+                self.commit_text(IBus.Text.new_from_string(res.committed_text))
             else:
-                self.hide_preedit_text()
+                self._refresh_preedit_and_lookup()
             return True
 
-        if self.te_engine.preedit_telugu:
+        if res.committed_text:
+            self._hide_all_popups()
+            self.commit_text(IBus.Text.new_from_string(res.committed_text))
+        elif self.te_engine.raw_buffer:
             self._commit_pending()
         return False
 
@@ -290,7 +357,7 @@ class IMApp:
             component = IBus.Component.new(
                 "org.freedesktop.IBus.TeluguDual",
                 "Telugu Dual Keyboard (Tanglish + Direct + Skip)",
-                "1.0.0",
+                "1.1.0",
                 "MIT",
                 "Telugu Dual Keyboard",
                 "https://github.com/suvarnatimes/telugukey",

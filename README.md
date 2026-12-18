@@ -5,11 +5,11 @@
 <h1 align="center">Telugu Dual Keyboard (<code>telugukey</code>)</h1>
 
 <p align="center">
-  A lightweight, offline, cross-platform Telugu Unicode keyboard for <strong>Windows</strong> and <strong>Linux</strong> featuring <strong>Tanglish (Phonetic)</strong>, <strong>Direct InScript</strong>, and instant <strong>English Skip</strong>.
+  A lightweight, offline, cross-platform Telugu Unicode keyboard for <strong>Windows</strong> and <strong>Linux</strong> featuring <strong>Tanglish (Phonetic)</strong> with a <strong>Google Input Tools–style Live Pre-edit &amp; Candidate Window</strong>, <strong>Direct InScript</strong>, and instant <strong>English Skip</strong>.
 </p>
 
 <p align="center">
-  <a href="https://github.com/suvarnatimes/telugukey/releases/latest"><strong>Download Latest Release</strong></a> ·
+  <a href="https://github.com/suvarnatimes/telugukey/releases/latest"><strong>Download Latest Release (v1.1.0)</strong></a> ·
   <a href="docs/tanglish-guide.md">Tanglish Guide</a> ·
   <a href="docs/inscript-keymap.md">InScript Keymap</a> ·
   <a href="docs/troubleshooting.md">Troubleshooting</a>
@@ -17,18 +17,30 @@
 
 ---
 
+## What's New in v1.1.0
+- **Live Pre-edit + Smart Candidate Window**: While typing Tanglish, a compact non-focus-stealing popup displays your raw English pre-edit buffer at the top (`sa`, `namas`) and a numbered list of smart Telugu suggestions below (`1. స · 2. శ · 3. ష · 4. సా · 5. sa`).
+- **No Shift Memorization Needed**: Ambiguous consonants (`s` -> `స`/`శ`/`ష`, `t` -> `త`/`ట`/`థ`/`ఠ`, `d` -> `ద`/`డ`/`ధ`/`ఢ`, `n` -> `న`/`ణ`, `l` -> `ల`/`ళ`), vowel lengths, trailing nasals (`andam` -> `అందం`), and common Telugu words are automatically suggested.
+- **Raw English Always Last**: Your exact typed English word is always placed as the **final candidate** so you can pick it with a number key, arrow keys, or mouse click whenever you want an English word mid-sentence.
+
+---
+
 ## Features
 
 - **Dual Telugu Modes + Instant Skip**
-  - **Tanglish (`తె`)**: Intuitive Romanized phonetic typing with automatic Virama (`్`) conjuncts (ottulu) and Gunintalu (`namaskaaraM` -> `నమస్కారం`, `aaMdhra` -> `ఆంధ్ర`, `kRShNa` -> `కృష్ణ`).
+  - **Tanglish (`తె`)**: Romanized phonetic typing with live pre-edit, smart suggestions, automatic Virama (`్`) conjuncts (ottulu), and Gunintalu (`namaskaaraM` -> `నమస్కారం`, `aaMdhra` -> `ఆంధ్ర`, `kRShNa` -> `కృష్ణ`).
   - **Direct InScript (`అ`)**: Standard 1-to-1 BIS Telugu InScript QWERTY layout.
   - **English Skip (`EN`)**: Instant pass-through to English without closing the app.
-- **Fast Switching & Inline Escape**
+- **Candidate Selection Controls**
+  - **`Up` / `Down` / `Left` / `Right`**: Highlight a Telugu alternative or the final English word.
+  - **`1`–`9` or Mouse Click**: Select and commit any candidate immediately.
+  - **`Space` / `Enter`**: Commit the currently highlighted candidate (default `#1`).
+  - **`Esc`**: Cancel/clear the current pre-edit buffer and hide the popup.
+- **Mode Switching & Inline Escape**
   - **`Ctrl + Space`**: Cycle modes (`Tanglish` -> `Direct InScript` -> `English Skip`).
   - **`CapsLock`**: Instant toggle between your active Telugu mode and English Skip (`Shift + CapsLock` keeps normal uppercase).
   - **`\word`**: Inline English escape while staying in Telugu mode (e.g., `\laptop telugu` -> `laptop తెలుగు`).
 - **Zero Bloat, 100% Offline**
-  - Powered by a single shared Python Telugu Unicode engine ([`core/telugu_engine.py`](core/telugu_engine.py)) with no internet connection or cloud API required.
+  - Powered by a single shared Python Telugu Unicode engine ([`core/telugu_engine.py`](core/telugu_engine.py)) + bundled offline lexicon ([`core/telugu_words.json`](core/telugu_words.json)).
 
 ---
 
@@ -40,28 +52,29 @@ Grab the ready-to-install packages from the [**GitHub Releases**](https://github
 | :--- | :--- | :--- |
 | **Windows 10 / 11 (Installer)** | `TeluguDualKeyboard-Setup.exe` | Start Menu & Desktop shortcuts, optional Run at Startup, clean uninstaller |
 | **Windows 10 / 11 (Portable)** | `TeluguDualKeyboard.exe` | Standalone executable, no installation required |
-| **Ubuntu / Debian / Mint** | `telugu-dual-keyboard_1.0.0_all.deb` | Installs both native **IBus Engine** and **Standalone Desktop Pad** |
+| **Ubuntu / Debian / Mint** | `telugu-dual-keyboard_1.1.0_all.deb` | Installs both native **IBus Engine** and **Standalone Desktop Pad** |
 | **Fedora / Arch / Other Linux** | `TeluguDualKeyboard-Linux.tar.gz` | Universal archive with install & uninstall scripts |
 
 ---
 
-## Installation
+## Installation & Upgrading from v1.0.0
 
 ### Windows (10 / 11)
-- **Recommended:** Download and run **`TeluguDualKeyboard-Setup.exe`** from [Releases](https://github.com/suvarnatimes/telugukey/releases/latest).
-- **Portable:** Download **`TeluguDualKeyboard.exe`** and double-click to launch the floating HUD (`తె` / `అ` / `EN`).
+- **Installer (Install or Upgrade):** Download and run **`TeluguDualKeyboard-Setup.exe`** from [Releases](https://github.com/suvarnatimes/telugukey/releases/latest). Close the running `v1.0.0` HUD bar first (or let the installer overwrite cleanly).
+- **Portable:** Download **`TeluguDualKeyboard.exe`** and double-click to launch the floating HUD (`తె` / `అ` / `EN`) and Candidate Window.
 - **From Source (Python 3.10+):**
   ```bat
   windows\install_windows.bat
   ```
 
 ### Linux (Ubuntu, Debian, Linux Mint)
-1. Download **`telugu-dual-keyboard_1.0.0_all.deb`** from [Releases](https://github.com/suvarnatimes/telugukey/releases/latest).
-2. Install it:
+1. Download **`telugu-dual-keyboard_1.1.0_all.deb`** from [Releases](https://github.com/suvarnatimes/telugukey/releases/latest).
+2. Install or upgrade cleanly over `v1.0.0`:
    ```bash
-   sudo apt install ./telugu-dual-keyboard_1.0.0_all.deb
+   sudo apt install ./telugu-dual-keyboard_1.1.0_all.deb
+   ibus restart
    ```
-3. Enable the system-wide IBus input source:
+3. Enable the system-wide IBus input source (first-time setup):
    - Open **Settings -> Keyboard -> Input Sources -> Add (`+`)** -> search **Telugu** -> select **Telugu Dual (Tanglish + Direct)**.
    - Or launch the standalone desktop pad anytime from your app menu (**Telugu Dual Keyboard**) or run `telugu-dual-keyboard`.
 
@@ -71,7 +84,7 @@ Grab the ready-to-install packages from the [**GitHub Releases**](https://github
    tar -xzf TeluguDualKeyboard-Linux.tar.gz
    cd telugu-dual-keyboard-linux
    ```
-2. Install both the standalone pad and the system-wide IBus engine (or pass `--app` for user-only without `sudo`):
+2. Install or upgrade both the standalone pad and the system-wide IBus engine (or pass `--app` for user-only without `sudo`):
    ```bash
    ./linux/install.sh --all
    ```
@@ -84,9 +97,9 @@ Grab the ready-to-install packages from the [**GitHub Releases**](https://github
 telugukey/
 ├── .github/workflows/release.yml   # Automated Windows + Linux builds & GitHub Release publishing
 ├── assets/icons/                   # Nano Banana logo & multi-size .png / .ico files
-├── core/                           # Shared Telugu Unicode, Tanglish, InScript & Skip engine
-├── windows/                        # Windows app, PyInstaller spec, Inno Setup installer, .bat helpers
-├── linux/                          # Linux IBus engine, standalone app, .deb builder, install/uninstall scripts
+├── core/                           # Shared Telugu Unicode, candidate engine & offline lexicon
+├── windows/                        # Windows app, candidate popup, PyInstaller spec, Inno Setup
+├── linux/                          # Linux IBus engine, standalone pad, .deb & .tar.gz builders
 ├── docs/                           # Tanglish guide, Direct InScript keymap table, troubleshooting
 ├── tests/                          # Unit tests
 ├── LICENSE                         # MIT License

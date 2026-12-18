@@ -1,6 +1,7 @@
 """
 Dual-Mode Telugu Keyboard Engine (Tanglish Phonetic + Direct InScript + Skip)
-Supports Unicode Telugu (U+0C00 - U+0C7F) with automatic Virama conjuncts.
+Supports Unicode Telugu (U+0C00 - U+0C7F) with automatic Virama conjuncts,
+plus Google Input Tools-style smart candidate generation.
 """
 
 from dataclasses import dataclass
@@ -141,6 +142,104 @@ ALL_VOWEL_KEYS = sorted(VOWELS.keys(), key=len, reverse=True)
 ALL_CONSONANT_KEYS = sorted(CONSONANTS.keys(), key=len, reverse=True)
 ALL_MODIFIER_KEYS = sorted(MODIFIERS.keys(), key=len, reverse=True)
 
+# Phonetic ambiguity table for Google Input Tools-style alternatives
+_CONSONANT_ALTS: Dict[str, List[str]] = {
+    "s": ["sh", "Sh"],
+    "sh": ["s", "Sh"],
+    "S": ["s", "Sh"],
+    "Sh": ["sh", "s"],
+    "shh": ["sh", "s"],
+    "t": ["T", "th", "Th"],
+    "th": ["t", "Th", "T"],
+    "T": ["t", "Th", "th"],
+    "Th": ["T", "th", "t"],
+    "d": ["D", "dh", "Dh"],
+    "dh": ["d", "Dh", "D"],
+    "D": ["d", "Dh", "dh"],
+    "Dh": ["D", "dh", "d"],
+    "n": ["N", "ny"],
+    "N": ["n"],
+    "l": ["L"],
+    "L": ["l"],
+    "k": ["kh"],
+    "kh": ["k"],
+    "K": ["k"],
+    "g": ["gh"],
+    "gh": ["g"],
+    "G": ["g"],
+    "ch": ["chh"],
+    "c": ["chh"],
+    "chh": ["ch"],
+    "Ch": ["ch"],
+    "C": ["ch"],
+    "j": ["jh"],
+    "jh": ["j"],
+    "J": ["j"],
+    "p": ["ph"],
+    "ph": ["p"],
+    "P": ["p"],
+    "b": ["bh"],
+    "bh": ["b"],
+    "B": ["b"],
+    "r": ["rr"],
+    "rr": ["r"],
+}
+
+_VOWEL_ALTS: Dict[str, List[str]] = {
+    "a": ["aa"],
+    "aa": ["a"],
+    "A": ["a"],
+    "i": ["ee"],
+    "ii": ["i"],
+    "ee": ["i"],
+    "I": ["i"],
+    "u": ["uu"],
+    "uu": ["u"],
+    "oo": ["u"],
+    "U": ["u"],
+    "e": ["ae"],
+    "ae": ["e"],
+    "E": ["e"],
+    "o": ["oe"],
+    "oe": ["o"],
+    "O": ["o"],
+}
+
+
+def _tokenize_tanglish(text: str) -> List[Tuple[str, str]]:
+    """Split a Tanglish buffer into ('con'|'vow'|'mod'|'raw', token) segments."""
+    tokens: List[Tuple[str, str]] = []
+    i = 0
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        if ch.isspace() or (not ch.isalnum() and ch not in ("~", "@")):
+            tokens.append(("raw", ch))
+            i += 1
+            continue
+
+        matched_mod = next((mk for mk in ALL_MODIFIER_KEYS if text.startswith(mk, i)), None)
+        if matched_mod:
+            tokens.append(("mod", matched_mod))
+            i += len(matched_mod)
+            continue
+
+        matched_con = next((ck for ck in ALL_CONSONANT_KEYS if text.startswith(ck, i)), None)
+        if matched_con:
+            tokens.append(("con", matched_con))
+            i += len(matched_con)
+            continue
+
+        matched_vow = next((vk for vk in ALL_VOWEL_KEYS if text.startswith(vk, i)), None)
+        if matched_vow:
+            tokens.append(("vow", matched_vow))
+            i += len(matched_vow)
+            continue
+
+        tokens.append(("raw", ch))
+        i += 1
+    return tokens
+
 
 def transliterate_tanglish(text: str) -> str:
     """Convert a Romanized Tanglish string into Telugu Unicode."""
@@ -179,11 +278,6 @@ def transliterate_tanglish(text: str) -> str:
                 matched_mod = mk
                 break
         if matched_mod:
-            if pending_virama:
-                # remove virama so consonant has inherent 'a' before anusvara/visarga if needed?
-                # Wait: 'kM' -> 'కం', so if user types 'kaM', 'a' already removed virama.
-                # If user types 'kM', keep 'క్ం' or remove virama? Removing virama makes 'naM' -> 'నం'
-                pass
             pending_virama = False
             out.append(MODIFIERS[matched_mod])
             i += len(matched_mod)
@@ -226,17 +320,8 @@ def transliterate_tanglish(text: str) -> str:
     return "".join(out)
 
 
-@dataclass
-class KeyResult:
-    """Differential update instruction for OS input hooks or IBus."""
-    backspaces: int
-    insert_text: str
-    preedit_text: str
-    mode: InputMode
-    consumed: bool = True
-
-
 _KEYMAP_CACHE: Optional[Dict[str, Any]] = None
+_WORDS_CACHE: Optional[Dict[str, Any]] = None
 
 
 def get_keymap_reference() -> Dict[str, Any]:
@@ -257,6 +342,151 @@ def get_keymap_reference() -> Dict[str, Any]:
     return _KEYMAP_CACHE
 
 
+def _load_word_lexicon() -> Dict[str, Any]:
+    """Load offline common Telugu word dictionary lazily."""
+    global _WORDS_CACHE
+    if _WORDS_CACHE is not None:
+        return _WORDS_CACHE
+
+    lex_path = Path(__file__).resolve().parent / "telugu_words.json"
+    try:
+        _WORDS_CACHE = json.loads(lex_path.read_text(encoding="utf-8"))
+    except OSError:
+        _WORDS_CACHE = {"words": {}}
+    return _WORDS_CACHE
+
+
+def _add_unique(bucket: List[str], seen: set[str], candidate: str, limit: int) -> None:
+    if candidate and candidate not in seen and len(bucket) < limit:
+        seen.add(candidate)
+        bucket.append(candidate)
+
+
+def get_candidates(raw_buffer: str, max_results: int = 6) -> List[str]:
+    """
+    Generate ranked Google Input Tools-style candidates for a Tanglish buffer.
+
+    Order:
+      1. Exact primary Tanglish transliteration
+      2. Offline lexicon matches + phonetic / vowel-length / nasal alternatives
+      Last: Exact raw English input (never first)
+    """
+    if not raw_buffer:
+        return []
+
+    if raw_buffer.startswith("\\"):
+        word = raw_buffer[1:]
+        return [word] if word else []
+
+    max_results = max(2, max_results)
+    telugu_limit = max_results - 1
+
+    primary = transliterate_tanglish(raw_buffer)
+    telugu_cands: List[str] = []
+    seen: set[str] = {raw_buffer}
+
+    if primary != raw_buffer:
+        seen.add(primary)
+        telugu_cands.append(primary)
+
+    tokens = _tokenize_tanglish(raw_buffer)
+    lexicon = _load_word_lexicon()
+    exact_words: Dict[str, str] = lexicon.get("words", {})
+    lower_buf = raw_buffer.lower()
+
+    # Exact word dictionary hit (e.g. namaskaram -> నమస్కారం, andhra -> ఆంధ్ర)
+    if lower_buf in exact_words:
+        _add_unique(telugu_cands, seen, exact_words[lower_buf], telugu_limit)
+
+    # Common Telugu word prefix suggestions from offline lexicon for 3+ char partials
+    if len(lower_buf) >= 3:
+        lex_hits = 0
+        for k, word in exact_words.items():
+            if k.startswith(lower_buf) and lex_hits < 2:
+                before = len(telugu_cands)
+                _add_unique(telugu_cands, seen, word, telugu_limit)
+                if len(telugu_cands) > before:
+                    lex_hits += 1
+        prefix_list = lexicon.get(lower_buf[:3]) or []
+        for word in prefix_list:
+            if lex_hits >= 2:
+                break
+            before = len(telugu_cands)
+            _add_unique(telugu_cands, seen, word, telugu_limit)
+            if len(telugu_cands) > before:
+                lex_hits += 1
+
+    # Single bare consonant: offer inherent-'a' forms + consonant variants first
+    # so e.g. 's' includes 'స్', 'స', 'శ', 'ష' before 's'
+    if len(tokens) == 1 and tokens[0][0] == "con":
+        con_tok = tokens[0][1]
+        _add_unique(telugu_cands, seen, CONSONANTS[con_tok], telugu_limit)
+        for alt in _CONSONANT_ALTS.get(con_tok, []):
+            if alt in CONSONANTS:
+                _add_unique(telugu_cands, seen, CONSONANTS[alt], telugu_limit)
+        for alt in _CONSONANT_ALTS.get(con_tok, []):
+            if alt in CONSONANTS:
+                _add_unique(telugu_cands, seen, CONSONANTS[alt] + VIRAMA, telugu_limit)
+        if con_tok in ("n", "m"):
+            _add_unique(telugu_cands, seen, ANUSVARA, telugu_limit)
+
+    # Pre-consonantal 'n'/'m' -> anusvara (e.g., 'andam' -> 'అందం', 'manchi' -> 'మంచి')
+    if len(tokens) >= 2:
+        for idx in range(len(tokens) - 1):
+            kind, tok = tokens[idx]
+            next_kind, _ = tokens[idx + 1]
+            if kind == "con" and tok in ("n", "m") and next_kind == "con":
+                swapped = [t for _, t in tokens]
+                swapped[idx] = "M"
+                if tokens[-1] in (("con", "n"), ("con", "m")):
+                    swapped_both = list(swapped)
+                    swapped_both[-1] = "M"
+                    _add_unique(telugu_cands, seen, transliterate_tanglish("".join(swapped_both)), telugu_limit)
+                _add_unique(telugu_cands, seen, transliterate_tanglish("".join(swapped)), telugu_limit)
+
+    # Trailing nasal: 'n'/'m' at end of word -> anusvara (ం) & inherent vowel
+    if tokens and tokens[-1] in (("con", "n"), ("con", "m")) and len(tokens) > 1:
+        prefix = "".join(tok for _, tok in tokens[:-1])
+        _add_unique(telugu_cands, seen, transliterate_tanglish(prefix + "M"), telugu_limit)
+        _add_unique(telugu_cands, seen, transliterate_tanglish(prefix + tokens[-1][1] + "a"), telugu_limit)
+
+    # Consonant ambiguity substitutions (retroflex/aspirated/sibilant variants)
+    for idx, (kind, tok) in enumerate(tokens):
+        if kind == "con" and tok in _CONSONANT_ALTS:
+            for alt in _CONSONANT_ALTS[tok]:
+                swapped = [t for _, t in tokens]
+                swapped[idx] = alt
+                _add_unique(telugu_cands, seen, transliterate_tanglish("".join(swapped)), telugu_limit)
+
+    # Vowel length alternatives (short <-> long) starting from the last vowel
+    for idx in range(len(tokens) - 1, -1, -1):
+        kind, tok = tokens[idx]
+        if kind == "vow" and tok in _VOWEL_ALTS:
+            for alt in _VOWEL_ALTS[tok]:
+                swapped = [t for _, t in tokens]
+                swapped[idx] = alt
+                _add_unique(telugu_cands, seen, transliterate_tanglish("".join(swapped)), telugu_limit)
+
+    # Trailing bare consonant (e.g. 'telug' -> 'తెలుగ' or 'bhaarat' -> 'భారత')
+    if len(tokens) > 1 and tokens[-1][0] == "con":
+        _add_unique(telugu_cands, seen, transliterate_tanglish(raw_buffer + "a"), telugu_limit)
+
+    # Mandatory rule: exact raw English input is ALWAYS the last option
+    return telugu_cands[:telugu_limit] + [raw_buffer]
+
+
+@dataclass
+class KeyResult:
+    """Differential update instruction for OS input hooks or IBus."""
+
+    backspaces: int
+    insert_text: str
+    preedit_text: str
+    mode: InputMode
+    consumed: bool = True
+    committed_text: str = ""
+
+
 class TeluguKeyboardEngine:
     """Stateful dual-mode IME engine shared across Windows and Linux."""
 
@@ -270,6 +500,7 @@ class TeluguKeyboardEngine:
         self.raw_buffer: str = ""
         self.preedit_telugu: str = ""
         self.inline_escape: bool = False
+        self.selected_index: int = 0
 
     def cycle_mode(self) -> InputMode:
         """Skip/Cycle button: Tanglish -> Direct Telugu -> English -> Tanglish."""
@@ -301,6 +532,22 @@ class TeluguKeyboardEngine:
         self.raw_buffer = ""
         self.preedit_telugu = ""
         self.inline_escape = False
+        self.selected_index = 0
+
+    def get_candidates(self, max_results: int = 6) -> List[str]:
+        """Return ranked candidates for the current raw_buffer."""
+        if self.mode != InputMode.TANGLISH or not self.raw_buffer:
+            return []
+        return get_candidates(self.raw_buffer, max_results=max_results)
+
+    def move_selection(self, delta: int, max_results: int = 6) -> int:
+        """Move the highlighted candidate index circularly."""
+        cands = self.get_candidates(max_results=max_results)
+        if not cands:
+            self.selected_index = 0
+            return 0
+        self.selected_index = (self.selected_index + delta) % len(cands)
+        return self.selected_index
 
     def _diff_update(self, new_telugu: str) -> KeyResult:
         old = self.preedit_telugu
@@ -319,6 +566,36 @@ class TeluguKeyboardEngine:
             consumed=True,
         )
 
+    def commit_candidate(self, index: Optional[int] = None, max_results: int = 6) -> KeyResult:
+        """Commit candidate at `index` (default `selected_index`) and reset pre-edit buffer."""
+        cands = self.get_candidates(max_results=max_results)
+        if not cands:
+            self.reset_buffer()
+            return KeyResult(0, "", "", self.mode, consumed=False, committed_text="")
+
+        chosen_idx = self.selected_index if index is None else index
+        if chosen_idx < 0 or chosen_idx >= len(cands):
+            chosen_idx = 0
+        chosen = cands[chosen_idx]
+
+        old = self.preedit_telugu
+        cpl = 0
+        limit = min(len(old), len(chosen))
+        while cpl < limit and old[cpl] == chosen[cpl]:
+            cpl += 1
+        backspaces = len(old) - cpl
+        insert_text = chosen[cpl:]
+
+        self.reset_buffer()
+        return KeyResult(
+            backspaces=backspaces,
+            insert_text=insert_text,
+            preedit_text="",
+            mode=self.mode,
+            consumed=True,
+            committed_text=chosen,
+        )
+
     def process_key(self, char: str) -> KeyResult:
         """Process a single printable character or control token ('BACKSPACE', 'SPACE', 'ENTER', 'TAB', 'ESCAPE')."""
         if self.mode == InputMode.ENGLISH:
@@ -327,6 +604,7 @@ class TeluguKeyboardEngine:
         if char == "BACKSPACE":
             if self.mode == InputMode.TANGLISH and self.raw_buffer:
                 self.raw_buffer = self.raw_buffer[:-1]
+                self.selected_index = 0
                 if not self.raw_buffer:
                     self.inline_escape = False
                     return self._diff_update("")
@@ -335,7 +613,16 @@ class TeluguKeyboardEngine:
                 return self._diff_update(transliterate_tanglish(self.raw_buffer))
             return KeyResult(0, "", "", self.mode, consumed=False)
 
-        if char in ("SPACE", "ENTER", "TAB", "ESCAPE") or (len(char) == 1 and char.isspace()):
+        if char in ("SPACE", "ENTER", "TAB"):
+            if self.mode == InputMode.TANGLISH and self.raw_buffer and not self.inline_escape:
+                res = self.commit_candidate(self.selected_index)
+                res.consumed = False
+                return res
+            committed = self.preedit_telugu
+            self.reset_buffer()
+            return KeyResult(0, "", "", self.mode, consumed=False, committed_text=committed)
+
+        if char == "ESCAPE" or (len(char) == 1 and char.isspace()):
             self.reset_buffer()
             return KeyResult(0, "", "", self.mode, consumed=False)
 
@@ -346,30 +633,51 @@ class TeluguKeyboardEngine:
         if self.mode == InputMode.INSCRIPT:
             mapped = INSCRIPT_MAP.get(char)
             if mapped is not None:
-                return KeyResult(0, mapped, mapped, self.mode, consumed=True)
+                return KeyResult(0, mapped, mapped, self.mode, consumed=True, committed_text=mapped)
             return KeyResult(0, "", "", self.mode, consumed=False)
 
         # Tanglish Phonetic Mode
         if char == "\\" and not self.raw_buffer:
             self.raw_buffer = "\\"
             self.inline_escape = True
+            self.selected_index = 0
             return KeyResult(0, "", "", self.mode, consumed=True)
 
         if self.inline_escape:
             if char == "\\" and self.raw_buffer == "\\":
                 self.reset_buffer()
-                return KeyResult(0, "\\", "", self.mode, consumed=True)
+                return KeyResult(0, "\\", "", self.mode, consumed=True, committed_text="\\")
             if char.isalnum() or char in ("_", "-", "."):
                 self.raw_buffer += char
                 return self._diff_update(self.raw_buffer[1:])
+            committed = self.preedit_telugu
             self.reset_buffer()
+            return KeyResult(0, "", "", self.mode, consumed=False, committed_text=committed)
+
+        # Number keys 1-9 select and commit candidate when candidate popup is active
+        if self.raw_buffer and "1" <= char <= "9":
+            cands = self.get_candidates()
+            idx = int(char) - 1
+            if idx < len(cands):
+                return self.commit_candidate(idx)
+            committed = self.preedit_telugu
+            self.reset_buffer()
+            return KeyResult(0, "", "", self.mode, consumed=False, committed_text=committed)
+
+        # Standalone digits pass straight through without opening candidate popup
+        if not self.raw_buffer and char.isdigit():
             return KeyResult(0, "", "", self.mode, consumed=False)
 
         if char.isalnum() or char in ("~", "@"):
             self.raw_buffer += char
+            self.selected_index = 0
             new_te = transliterate_tanglish(self.raw_buffer)
             return self._diff_update(new_te)
 
         # Punctuation commits current word
+        if self.raw_buffer:
+            res = self.commit_candidate(self.selected_index)
+            res.consumed = False
+            return res
         self.reset_buffer()
         return KeyResult(0, "", "", self.mode, consumed=False)

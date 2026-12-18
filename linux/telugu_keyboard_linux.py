@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """
 Standalone Linux Telugu Dual-Mode Keyboard Pad (Tanglish + Direct InScript + Skip).
+Includes a unified Live Pre-edit + clickable Suggestions bar above the editor.
 Uses GTK 3 when available (best Telugu shaping on Wayland/X11) with Tkinter fallback.
 """
 
@@ -8,9 +9,9 @@ from pathlib import Path
 import sys
 
 for candidate in (
+    Path(__file__).resolve().parent.parent,
     Path("/usr/share/telugu-dual-keyboard"),
     Path.home() / ".local" / "share" / "telugu-dual-keyboard",
-    Path(__file__).resolve().parent.parent,
 ):
     if (candidate / "core" / "telugu_engine.py").exists():
         sys.path.insert(0, str(candidate))
@@ -35,6 +36,12 @@ def _format_reference_text() -> str:
     lines = ["SHORTCUTS", "---------"]
     for sc in ref.get("shortcuts", []):
         lines.append(f"  {sc['keys']:<18} {sc['action']}")
+    lines.append("\nCANDIDATE WINDOW")
+    lines.append("----------------")
+    lines.append("  Arrow Keys         Move between Telugu alternatives & raw English")
+    lines.append("  1 - 9 or Click     Select and insert candidate immediately")
+    lines.append("  Space / Enter      Commit highlighted candidate")
+    lines.append("  Esc                Clear current pre-edit buffer")
     lines.append("\nTANGLISH VOWELS (అచ్చులు & గుణింతాలు)")
     lines.append("-------------------------------------")
     for v in ref.get("tanglish_vowels", []):
@@ -56,17 +63,13 @@ def _run_gtk() -> bool:
     except Exception:
         return False
 
-    NAV_KEYS = {
-        Gdk.KEY_Left,
-        Gdk.KEY_Right,
-        Gdk.KEY_Up,
-        Gdk.KEY_Down,
+    ARROW_KEYS = {Gdk.KEY_Left, Gdk.KEY_Right, Gdk.KEY_Up, Gdk.KEY_Down}
+    NAV_RESET_KEYS = {
         Gdk.KEY_Home,
         Gdk.KEY_End,
         Gdk.KEY_Page_Up,
         Gdk.KEY_Page_Down,
         Gdk.KEY_Delete,
-        Gdk.KEY_Escape,
     }
 
     CSS = b"""
@@ -78,6 +81,11 @@ def _run_gtk() -> bool:
     .badge-eng { background-color: #475569; }
     .mode-title { color: #F8FAFC; font-weight: bold; font-size: 13px; }
     .hint-lbl { color: #94A3B8; font-size: 11px; }
+    .cand-bar { background-color: #162032; border-radius: 8px; padding: 6px 10px; margin: 0 14px 8px 14px; border: 1px solid #1E3A5F; }
+    .preedit-pill { background-color: #0F172A; color: #38BDF8; border-radius: 5px; padding: 3px 8px; font-weight: bold; font-family: monospace; font-size: 13px; }
+    button.cand-chip { background-image: none; background-color: #1E293B; color: #F8FAFC; border: none; border-radius: 6px; padding: 3px 10px; font-size: 13px; }
+    button.cand-chip.active { background-color: #2563EB; color: #FFFFFF; font-weight: bold; }
+    button.cand-chip.raw { color: #94A3B8; }
     button.mode-btn { background-image: none; background-color: #1E293B; color: #CBD5E1; border: none; border-radius: 6px; padding: 5px 12px; font-weight: bold; }
     button.mode-btn.active { background-color: #2563EB; color: #FFFFFF; }
     button.action-btn { background-image: none; background-color: #1E293B; color: #E2E8F0; border: none; border-radius: 6px; padding: 5px 12px; }
@@ -88,7 +96,7 @@ def _run_gtk() -> bool:
     class GtkPad(Gtk.Window):
         def __init__(self) -> None:
             super().__init__(title="Telugu Dual Keyboard")
-            self.set_default_size(740, 380)
+            self.set_default_size(780, 420)
             self.set_wmclass("telugu-dual-keyboard", "Telugu Dual Keyboard")
             icon_path = _find_icon_path()
             if icon_path:
@@ -121,8 +129,7 @@ def _run_gtk() -> bool:
             self.mode_lbl.get_style_context().add_class("mode-title")
             top.pack_start(self.mode_lbl, False, False, 4)
 
-            spacer = Gtk.Box()
-            top.pack_start(spacer, True, True, 0)
+            top.pack_start(Gtk.Box(), True, True, 0)
 
             self.btn_tan = Gtk.Button(label="Tanglish")
             self.btn_ins = Gtk.Button(label="Direct (InScript)")
@@ -142,6 +149,22 @@ def _run_gtk() -> bool:
             btn_help.connect("clicked", self._show_help)
             top.pack_start(btn_help, False, False, 0)
 
+            # Unified Live Pre-edit + Clickable Suggestions bar
+            self.cand_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            self.cand_bar.get_style_context().add_class("cand-bar")
+            root_box.pack_start(self.cand_bar, False, False, 0)
+
+            self.preedit_lbl = Gtk.Label(label="Pre-edit: —")
+            self.preedit_lbl.get_style_context().add_class("preedit-pill")
+            self.cand_bar.pack_start(self.preedit_lbl, False, False, 0)
+
+            self.cand_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+            self.cand_bar.pack_start(self.cand_box, True, True, 0)
+
+            self.cand_hint = Gtk.Label(label="1–9 / Click / Arrows")
+            self.cand_hint.get_style_context().add_class("hint-lbl")
+            self.cand_bar.pack_end(self.cand_hint, False, False, 0)
+
             scroll = Gtk.ScrolledWindow()
             scroll.set_margin_start(14)
             scroll.set_margin_end(14)
@@ -154,7 +177,7 @@ def _run_gtk() -> bool:
             self.textview.set_bottom_margin(10)
             self.buffer = self.textview.get_buffer()
             self.textview.connect("key-press-event", self._on_key_press)
-            self.textview.connect("button-press-event", lambda *_: self.engine.reset_buffer() and False)
+            self.textview.connect("button-press-event", lambda *_: self._reset_and_refresh() and False)
             scroll.add(self.textview)
             root_box.pack_start(scroll, True, True, 0)
 
@@ -165,7 +188,7 @@ def _run_gtk() -> bool:
             root_box.pack_start(bottom, False, False, 0)
 
             self.status_lbl = Gtk.Label(
-                label="Ctrl+Space: Cycle  |  CapsLock: Skip  |  \\word: English Escape"
+                label="Ctrl+Space: Cycle  |  CapsLock: Skip  |  1–9/Click: Pick  |  \\word: EN"
             )
             self.status_lbl.get_style_context().add_class("hint-lbl")
             bottom.pack_start(self.status_lbl, False, False, 0)
@@ -186,6 +209,46 @@ def _run_gtk() -> bool:
             self._refresh_ui()
             self.show_all()
             self.textview.grab_focus()
+
+        def _reset_and_refresh(self) -> bool:
+            self.engine.reset_buffer()
+            self._refresh_candidates()
+            return False
+
+        def _refresh_candidates(self) -> None:
+            for child in self.cand_box.get_children():
+                self.cand_box.remove(child)
+
+            raw = self.engine.raw_buffer
+            if self.engine.mode != InputMode.TANGLISH or not raw:
+                self.preedit_lbl.set_text("Pre-edit: ready")
+                idle = Gtk.Label(label="Type Tanglish to see live Telugu + English suggestions")
+                idle.get_style_context().add_class("hint-lbl")
+                self.cand_box.pack_start(idle, False, False, 4)
+                self.cand_box.show_all()
+                return
+
+            self.preedit_lbl.set_text(f"Pre-edit: {raw}")
+            if self.engine.inline_escape:
+                esc_lbl = Gtk.Label(label="Inline English escape (Space to commit)")
+                esc_lbl.get_style_context().add_class("hint-lbl")
+                self.cand_box.pack_start(esc_lbl, False, False, 4)
+                self.cand_box.show_all()
+                return
+
+            cands = self.engine.get_candidates()
+            sel = self.engine.selected_index
+            for idx, cand in enumerate(cands):
+                btn = Gtk.Button(label=f"{idx + 1}. {cand}")
+                ctx = btn.get_style_context()
+                ctx.add_class("cand-chip")
+                if idx == sel:
+                    ctx.add_class("active")
+                elif idx == len(cands) - 1 and cand == raw:
+                    ctx.add_class("raw")
+                btn.connect("clicked", lambda _w, i=idx: self._pick_candidate(i))
+                self.cand_box.pack_start(btn, False, False, 0)
+            self.cand_box.show_all()
 
         def _refresh_ui(self) -> None:
             meta = {
@@ -211,6 +274,7 @@ def _run_gtk() -> bool:
                     bctx.add_class("active")
                 else:
                     bctx.remove_class("active")
+            self._refresh_candidates()
 
         def set_mode(self, mode: InputMode) -> None:
             self.engine.set_mode(mode)
@@ -225,6 +289,12 @@ def _run_gtk() -> bool:
                 self.buffer.delete(start_it, end_it)
             if insert_text:
                 self.buffer.insert_at_cursor(insert_text)
+
+        def _pick_candidate(self, index: int) -> None:
+            res = self.engine.commit_candidate(index)
+            self._apply_diff(res.backspaces, res.insert_text)
+            self._refresh_candidates()
+            self.textview.grab_focus()
 
         def _on_key_press(self, _widget, event) -> bool:
             state = event.state
@@ -249,19 +319,44 @@ def _run_gtk() -> bool:
             if self.engine.mode == InputMode.ENGLISH:
                 return False
 
-            if keyval in NAV_KEYS:
+            if keyval == Gdk.KEY_Escape:
+                if self.engine.raw_buffer:
+                    self.engine.reset_buffer()
+                    self._refresh_candidates()
+                    return True
+                return False
+
+            if keyval in ARROW_KEYS:
+                if (
+                    self.engine.mode == InputMode.TANGLISH
+                    and self.engine.raw_buffer
+                    and not self.engine.inline_escape
+                ):
+                    delta = 1 if keyval in (Gdk.KEY_Down, Gdk.KEY_Right) else -1
+                    self.engine.move_selection(delta)
+                    self._refresh_candidates()
+                    return True
                 self.engine.reset_buffer()
+                self._refresh_candidates()
+                return False
+
+            if keyval in NAV_RESET_KEYS:
+                self.engine.reset_buffer()
+                self._refresh_candidates()
                 return False
 
             if keyval == Gdk.KEY_BackSpace:
                 res = self.engine.process_key("BACKSPACE")
                 if res.consumed:
                     self._apply_diff(res.backspaces, res.insert_text)
+                    self._refresh_candidates()
                     return True
                 return False
 
             if keyval in (Gdk.KEY_space, Gdk.KEY_Return, Gdk.KEY_KP_Enter, Gdk.KEY_Tab):
-                self.engine.process_key("SPACE")
+                res = self.engine.process_key("SPACE")
+                self._apply_diff(res.backspaces, res.insert_text)
+                self._refresh_candidates()
                 return False
 
             uni = Gdk.keyval_to_unicode(keyval)
@@ -270,7 +365,11 @@ def _run_gtk() -> bool:
                 res = self.engine.process_key(ch)
                 if res.consumed:
                     self._apply_diff(res.backspaces, res.insert_text)
+                    self._refresh_candidates()
                     return True
+                if res.backspaces or res.insert_text:
+                    self._apply_diff(res.backspaces, res.insert_text)
+                self._refresh_candidates()
             return False
 
         def _copy_all(self, _btn) -> None:
@@ -284,12 +383,15 @@ def _run_gtk() -> bool:
         def _clear_all(self, _btn) -> None:
             self.engine.reset_buffer()
             self.buffer.set_text("")
-            self.status_lbl.set_text("Ctrl+Space: Cycle  |  CapsLock: Skip  |  \\word: English Escape")
+            self._refresh_candidates()
+            self.status_lbl.set_text(
+                "Ctrl+Space: Cycle  |  CapsLock: Skip  |  1–9/Click: Pick  |  \\word: EN"
+            )
             self.textview.grab_focus()
 
         def _show_help(self, _btn) -> None:
             dlg = Gtk.Dialog(title="Telugu Dual Keyboard — Reference", transient_for=self, flags=0)
-            dlg.set_default_size(560, 440)
+            dlg.set_default_size(560, 460)
             dlg.add_button("Close", Gtk.ResponseType.CLOSE)
             box = dlg.get_content_area()
             sw = Gtk.ScrolledWindow()
@@ -318,7 +420,7 @@ def _run_tk() -> None:
             self.engine = TeluguKeyboardEngine(InputMode.TANGLISH)
             self.root = tk.Tk()
             self.root.title("Telugu Dual Keyboard (Linux)")
-            self.root.geometry("720x360")
+            self.root.geometry("760x410")
             self.root.configure(bg="#0F172A")
 
             icon_path = _find_icon_path()
@@ -330,6 +432,7 @@ def _run_tk() -> None:
                     pass
 
             self.mode_var = tk.StringVar()
+            self.preedit_var = tk.StringVar(value="Pre-edit: ready")
             self._build_ui()
             self._refresh_ui()
 
@@ -365,6 +468,23 @@ def _run_tk() -> None:
                 btn_box, text="?", command=self._show_help, bg="#1E293B", fg="#38BDF8", relief="flat", padx=8, pady=4
             ).pack(side="left", padx=(4, 0))
 
+            # Unified Live Pre-edit + Clickable Suggestions bar
+            self.cand_bar = tk.Frame(self.root, bg="#162032", padx=10, pady=6)
+            self.cand_bar.pack(fill="x", padx=12, pady=(0, 8))
+
+            tk.Label(
+                self.cand_bar,
+                textvariable=self.preedit_var,
+                fg="#38BDF8",
+                bg="#0F172A",
+                font=("Monospace", 10, "bold"),
+                padx=8,
+                pady=3,
+            ).pack(side="left")
+
+            self.cand_strip = tk.Frame(self.cand_bar, bg="#162032")
+            self.cand_strip.pack(side="left", fill="x", expand=True, padx=(8, 0))
+
             self.text = tk.Text(
                 self.root,
                 bg="#1E293B",
@@ -378,13 +498,13 @@ def _run_tk() -> None:
             )
             self.text.pack(fill="both", expand=True, padx=12, pady=(0, 8))
             self.text.bind("<KeyPress>", self._on_key)
-            self.text.bind("<Button-1>", lambda _e: self.engine.reset_buffer())
+            self.text.bind("<Button-1>", lambda _e: self._reset_and_refresh())
 
             bottom = tk.Frame(self.root, bg="#0F172A", padx=12, pady=8)
             bottom.pack(fill="x")
             tk.Label(
                 bottom,
-                text="Ctrl+Space: Cycle  |  CapsLock: Skip  |  \\word: English Escape",
+                text="Ctrl+Space: Cycle  |  CapsLock: Skip  |  1–9/Click: Pick  |  \\word: EN",
                 fg="#94A3B8",
                 bg="#0F172A",
                 font=("Sans", 9),
@@ -395,6 +515,35 @@ def _run_tk() -> None:
             tk.Button(
                 bottom, text="Clear", command=self.clear_all, bg="#1E293B", fg="#CBD5E1", relief="flat", padx=10, pady=4
             ).pack(side="right", padx=6)
+
+        def _reset_and_refresh(self) -> None:
+            self.engine.reset_buffer()
+            self._refresh_candidates()
+
+        def _refresh_candidates(self) -> None:
+            for w in self.cand_strip.winfo_children():
+                w.destroy()
+            raw = self.engine.raw_buffer
+            if self.engine.mode != InputMode.TANGLISH or not raw:
+                self.preedit_var.set("Pre-edit: ready")
+                return
+            self.preedit_var.set(f"Pre-edit: {raw}")
+            if self.engine.inline_escape:
+                return
+            cands = self.engine.get_candidates()
+            sel = self.engine.selected_index
+            for idx, cand in enumerate(cands):
+                active = idx == sel
+                tk.Button(
+                    self.cand_strip,
+                    text=f"{idx + 1}. {cand}",
+                    command=lambda i=idx: self._pick_candidate(i),
+                    bg="#2563EB" if active else "#1E293B",
+                    fg="#FFFFFF" if active else "#F8FAFC",
+                    relief="flat",
+                    padx=8,
+                    pady=2,
+                ).pack(side="left", padx=2)
 
         def _refresh_ui(self) -> None:
             labels = {
@@ -409,6 +558,19 @@ def _run_tk() -> None:
                 (self.btn_eng, self.engine.mode == InputMode.ENGLISH),
             ):
                 btn.configure(bg="#2563EB" if active else "#1E293B", fg="#FFFFFF" if active else "#CBD5E1")
+            self._refresh_candidates()
+
+        def _apply_diff(self, backspaces: int, insert_text: str) -> None:
+            if backspaces:
+                self.text.delete(f"insert-{backspaces}c", "insert")
+            if insert_text:
+                self.text.insert("insert", insert_text)
+
+        def _pick_candidate(self, index: int) -> None:
+            res = self.engine.commit_candidate(index)
+            self._apply_diff(res.backspaces, res.insert_text)
+            self._refresh_candidates()
+            self.text.focus_set()
 
         def set_mode(self, mode: InputMode) -> None:
             self.engine.set_mode(mode)
@@ -427,35 +589,50 @@ def _run_tk() -> None:
                 return "break"
             if ctrl:
                 return None
-            if event.keysym in ("Left", "Right", "Up", "Down", "Home", "End", "Prior", "Next", "Delete", "Escape"):
-                self.engine.reset_buffer()
+            if event.keysym == "Escape" and self.engine.raw_buffer:
+                self._reset_and_refresh()
+                return "break"
+            if event.keysym in ("Left", "Right", "Up", "Down"):
+                if (
+                    self.engine.mode == InputMode.TANGLISH
+                    and self.engine.raw_buffer
+                    and not self.engine.inline_escape
+                ):
+                    delta = 1 if event.keysym in ("Down", "Right") else -1
+                    self.engine.move_selection(delta)
+                    self._refresh_candidates()
+                    return "break"
+                self._reset_and_refresh()
+                return None
+            if event.keysym in ("Home", "End", "Prior", "Next", "Delete"):
+                self._reset_and_refresh()
                 return None
             if event.keysym == "BackSpace":
                 res = self.engine.process_key("BACKSPACE")
                 if res.consumed:
-                    if res.backspaces:
-                        self.text.delete(f"insert-{res.backspaces}c", "insert")
-                    if res.insert_text:
-                        self.text.insert("insert", res.insert_text)
+                    self._apply_diff(res.backspaces, res.insert_text)
+                    self._refresh_candidates()
                     return "break"
                 return None
             if event.keysym in ("space", "Return", "Tab"):
-                self.engine.process_key("SPACE")
+                res = self.engine.process_key("SPACE")
+                self._apply_diff(res.backspaces, res.insert_text)
+                self._refresh_candidates()
                 return None
             if event.char and len(event.char) == 1 and ord(event.char) >= 32:
                 res = self.engine.process_key(event.char)
                 if res.consumed:
-                    if res.backspaces:
-                        self.text.delete(f"insert-{res.backspaces}c", "insert")
-                    if res.insert_text:
-                        self.text.insert("insert", res.insert_text)
+                    self._apply_diff(res.backspaces, res.insert_text)
+                    self._refresh_candidates()
                     return "break"
+                self._apply_diff(res.backspaces, res.insert_text)
+                self._refresh_candidates()
             return None
 
         def _show_help(self) -> None:
             win = tk.Toplevel(self.root)
             win.title("Telugu Dual Keyboard — Reference")
-            win.geometry("560x420")
+            win.geometry("560x440")
             win.configure(bg="#0F172A")
             txt = tk.Text(win, bg="#1E293B", fg="#F8FAFC", font=("Monospace", 10), wrap="word", padx=12, pady=10)
             txt.pack(fill="both", expand=True, padx=10, pady=10)
@@ -470,6 +647,7 @@ def _run_tk() -> None:
         def clear_all(self) -> None:
             self.engine.reset_buffer()
             self.text.delete("1.0", "end")
+            self._refresh_candidates()
 
         def run(self) -> None:
             self.root.mainloop()

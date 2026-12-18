@@ -8,6 +8,7 @@ from core.telugu_engine import (
     INSCRIPT_MAP,
     InputMode,
     TeluguKeyboardEngine,
+    get_candidates,
     get_keymap_reference,
     transliterate_tanglish,
 )
@@ -26,8 +27,14 @@ def replay_keys(engine: TeluguKeyboardEngine, keys: list[str]) -> str:
             if buf:
                 buf.pop()
         elif key == "SPACE":
+            if res.backspaces:
+                del buf[-res.backspaces :]
+            buf.extend(res.insert_text)
             buf.append(" ")
         elif len(key) == 1:
+            if res.backspaces:
+                del buf[-res.backspaces :]
+            buf.extend(res.insert_text)
             buf.append(key)
     return "".join(buf)
 
@@ -109,12 +116,10 @@ class TestTeluguEngine(unittest.TestCase):
         out = replay_keys(eng, list("\\laptop") + ["SPACE"] + list("telugu"))
         self.assertEqual(out, "laptop తెలుగు")
 
-        # Backspace inside inline escape
         eng.reset_buffer()
         out2 = replay_keys(eng, ["\\", "a", "b", "BACKSPACE", "c", "SPACE"])
         self.assertEqual(out2, "ac ")
 
-        # Cancel inline escape right after backslash
         eng.reset_buffer()
         res_slash = eng.process_key("\\")
         self.assertTrue(res_slash.consumed)
@@ -127,7 +132,8 @@ class TestTeluguEngine(unittest.TestCase):
         out = replay_keys(eng, list("telugu"))
         self.assertEqual(out, "తెలుగు")
 
-        # Step back through gunintam & conjuncts
+        eng.reset_buffer()
+        replay_keys(eng, list("telugu"))
         res = eng.process_key("BACKSPACE")
         self.assertEqual(res.preedit_text, "తెలుగ్")
 
@@ -135,7 +141,6 @@ class TestTeluguEngine(unittest.TestCase):
         buf = list(replay_keys(eng2, list("ksha")))
         self.assertEqual("".join(buf), "క్ష")
 
-        # Backspacing 'a' leaves virama on క్ష -> క్ష్
         for key, expected in [
             ("BACKSPACE", "క్ష్"),
             ("BACKSPACE", "క్స్"),
@@ -154,13 +159,11 @@ class TestTeluguEngine(unittest.TestCase):
         res = eng.process_key("k")
         self.assertEqual(res.insert_text, "క")
 
-        # CapsLock toggle from InScript -> English -> restores InScript
         self.assertEqual(eng.toggle_english_skip(), InputMode.ENGLISH)
         res_en = eng.process_key("k")
         self.assertFalse(res_en.consumed)
         self.assertEqual(eng.toggle_english_skip(), InputMode.INSCRIPT)
 
-        # Cycle InScript -> English -> Tanglish
         self.assertEqual(eng.cycle_mode(), InputMode.ENGLISH)
         self.assertEqual(eng.cycle_mode(), InputMode.TANGLISH)
 
@@ -190,6 +193,100 @@ class TestTeluguEngine(unittest.TestCase):
         self.assertIn("tanglish_vowels", ref)
         self.assertIn("tanglish_consonants", ref)
         self.assertGreater(len(ref["tanglish_vowels"]), 10)
+
+    def test_candidates_ambiguous_letters(self):
+        s_cands = get_candidates("s")
+        self.assertEqual(s_cands[0], "స్")
+        for expected in ("స", "శ", "ష"):
+            self.assertIn(expected, s_cands)
+
+        t_cands = get_candidates("t")
+        for expected in ("త", "ట", "థ", "ఠ"):
+            self.assertIn(expected, t_cands)
+
+        d_cands = get_candidates("d")
+        for expected in ("ద", "డ", "ధ", "ఢ"):
+            self.assertIn(expected, d_cands)
+
+        n_cands = get_candidates("n")
+        for expected in ("న", "ణ"):
+            self.assertIn(expected, n_cands)
+
+        l_cands = get_candidates("l")
+        for expected in ("ల", "ళ"):
+            self.assertIn(expected, l_cands)
+
+        sa_cands = get_candidates("sa")
+        self.assertEqual(sa_cands[0], "స")
+        self.assertIn("శ", sa_cands)
+        self.assertIn("ష", sa_cands)
+        self.assertIn("సా", sa_cands)
+
+        andam_cands = get_candidates("andam")
+        self.assertIn("అందం", andam_cands)
+
+        namas_cands = get_candidates("namas")
+        self.assertEqual(namas_cands[0], "నమస్")
+        self.assertIn("నమస్కారం", namas_cands)
+
+    def test_candidates_raw_english_last_and_unique(self):
+        samples = [
+            "s", "sa", "t", "d", "n", "l", "k", "g", "ch", "p", "b",
+            "aa", "namas", "namaskaaraM", "telugu", "andam",
+        ]
+        for word in samples:
+            with self.subTest(word=word):
+                cands = get_candidates(word)
+                self.assertGreaterEqual(len(cands), 2)
+                self.assertEqual(cands[-1], word)
+                self.assertNotEqual(cands[0], word)
+                self.assertEqual(len(cands), len(set(cands)))
+
+    def test_commit_candidate_and_selection(self):
+        # 1. Arrow selection + Space commits highlighted Telugu candidate
+        eng = TeluguKeyboardEngine(InputMode.TANGLISH)
+        out = replay_keys(eng, ["s", "a"])
+        self.assertEqual(out, "స")
+        eng.move_selection(1)  # -> 'శ'
+        res = eng.process_key("SPACE")
+        self.assertEqual(res.committed_text, "శ")
+        self.assertEqual(res.backspaces, 1)
+        self.assertEqual(res.insert_text, "శ")
+        self.assertEqual(eng.raw_buffer, "")
+        self.assertEqual(eng.selected_index, 0)
+
+        # 2. Selecting last candidate (raw English) commits raw input cleanly
+        eng2 = TeluguKeyboardEngine(InputMode.TANGLISH)
+        buf = list(replay_keys(eng2, ["s", "a"]))
+        cands = eng2.get_candidates()
+        last_key = str(len(cands))
+        res_raw = eng2.process_key(last_key)
+        self.assertTrue(res_raw.consumed)
+        self.assertEqual(res_raw.committed_text, "sa")
+        if res_raw.backspaces:
+            del buf[-res_raw.backspaces :]
+        buf.extend(res_raw.insert_text)
+        self.assertEqual("".join(buf), "sa")
+        self.assertEqual(eng2.raw_buffer, "")
+
+        # 3. Direct commit_candidate by index (lexicon match in 'namas')
+        eng3 = TeluguKeyboardEngine(InputMode.TANGLISH)
+        buf3 = list(replay_keys(eng3, list("namas")))
+        cands3 = eng3.get_candidates()
+        idx_namaskaram = cands3.index("నమస్కారం")
+        res3 = eng3.commit_candidate(idx_namaskaram)
+        self.assertEqual(res3.committed_text, "నమస్కారం")
+        if res3.backspaces:
+            del buf3[-res3.backspaces :]
+        buf3.extend(res3.insert_text)
+        self.assertEqual("".join(buf3), "నమస్కారం")
+        self.assertEqual(eng3.raw_buffer, "")
+
+        # 4. Standalone digits pass through without opening candidate buffer
+        eng4 = TeluguKeyboardEngine(InputMode.TANGLISH)
+        res_digit = eng4.process_key("5")
+        self.assertFalse(res_digit.consumed)
+        self.assertEqual(eng4.raw_buffer, "")
 
 
 if __name__ == "__main__":

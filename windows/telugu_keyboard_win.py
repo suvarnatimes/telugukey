@@ -1,5 +1,6 @@
 """
 Windows System-Wide Dual-Mode Telugu Keyboard (Tanglish + Direct InScript + Skip)
+Features a Google Input Tools-style Modern Candidate Window (Live Pre-edit + Smart Suggestions).
 Uses pure Python stdlib (ctypes + tkinter) — zero external dependencies required.
 """
 
@@ -11,6 +12,7 @@ import sys
 import threading
 import tkinter as tk
 from tkinter import ttk
+
 
 def _project_root() -> Path:
     meipass = getattr(sys, "_MEIPASS", None)
@@ -37,6 +39,11 @@ INPUT_KEYBOARD = 1
 KEYEVENTF_KEYUP = 0x0002
 KEYEVENTF_UNICODE = 0x0004
 
+GWL_EXSTYLE = -20
+WS_EX_TOPMOST = 0x00000008
+WS_EX_TOOLWINDOW = 0x00000080
+WS_EX_NOACTIVATE = 0x08000000
+
 VK_BACK = 0x08
 VK_TAB = 0x09
 VK_RETURN = 0x0D
@@ -58,20 +65,9 @@ VK_DELETE = 0x2E
 VK_LWIN = 0x5B
 VK_RWIN = 0x5C
 VK_LSHIFT = 0xA0
-VK_RSHIFT = 0xA1
 
-NAV_RESET_VKS = {
-    VK_ESCAPE,
-    VK_PRIOR,
-    VK_NEXT,
-    VK_END,
-    VK_HOME,
-    VK_LEFT,
-    VK_UP,
-    VK_RIGHT,
-    VK_DOWN,
-    VK_DELETE,
-}
+NAV_ARROW_VKS = {VK_LEFT, VK_RIGHT, VK_UP, VK_DOWN}
+NAV_RESET_VKS = {VK_PRIOR, VK_NEXT, VK_END, VK_HOME, VK_DELETE}
 
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -123,6 +119,20 @@ class INPUT(ctypes.Structure):
     _fields_ = [("type", wintypes.DWORD), ("union", _INPUT_UNION)]
 
 
+class GUITHREADINFO(ctypes.Structure):
+    _fields_ = [
+        ("cbSize", wintypes.DWORD),
+        ("flags", wintypes.DWORD),
+        ("hwndActive", wintypes.HWND),
+        ("hwndFocus", wintypes.HWND),
+        ("hwndCapture", wintypes.HWND),
+        ("hwndMenuOwner", wintypes.HWND),
+        ("hwndMoveSize", wintypes.HWND),
+        ("hwndCaret", wintypes.HWND),
+        ("rcCaret", wintypes.RECT),
+    ]
+
+
 HOOKPROC = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM)
 
 user32.SetWindowsHookExW.argtypes = [ctypes.c_int, HOOKPROC, wintypes.HINSTANCE, wintypes.DWORD]
@@ -148,6 +158,13 @@ user32.GetKeyState.argtypes = [ctypes.c_int]
 user32.GetKeyState.restype = wintypes.SHORT
 user32.PostThreadMessageW.argtypes = [wintypes.DWORD, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
 user32.PostThreadMessageW.restype = wintypes.BOOL
+user32.GetForegroundWindow.restype = wintypes.HWND
+user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+user32.GetWindowThreadProcessId.restype = wintypes.DWORD
+user32.GetGUIThreadInfo.argtypes = [wintypes.DWORD, ctypes.POINTER(GUITHREADINFO)]
+user32.GetGUIThreadInfo.restype = wintypes.BOOL
+user32.ClientToScreen.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.POINT)]
+user32.ClientToScreen.restype = wintypes.BOOL
 
 
 def send_diff(backspaces: int, text: str) -> None:
@@ -197,13 +214,169 @@ def vk_to_char(vk: int, scan: int, shift_down: bool, respect_capslock: bool = Fa
         state[VK_CAPITAL] = 0x01
 
     buf = ctypes.create_unicode_buffer(8)
-    # Bit 2 (0x4) preserves dead-key state on Windows 10 1607+; safe fallback if unsupported
     rc = user32.ToUnicode(vk, scan, state, buf, 8, 0x4)
     if rc == 0:
         rc = user32.ToUnicode(vk, scan, state, buf, 8, 0)
     if rc == 1:
         return buf.value
     return ""
+
+
+def get_caret_screen_pos() -> tuple[int, int] | None:
+    """Return screen (x, y) under the active Windows caret if available."""
+    fg = user32.GetForegroundWindow()
+    if not fg:
+        return None
+    tid = user32.GetWindowThreadProcessId(fg, None)
+    gti = GUITHREADINFO()
+    gti.cbSize = ctypes.sizeof(GUITHREADINFO)
+    if not user32.GetGUIThreadInfo(tid, ctypes.byref(gti)):
+        return None
+    if not gti.hwndCaret:
+        return None
+    pt = wintypes.POINT(gti.rcCaret.left, gti.rcCaret.bottom)
+    if not user32.ClientToScreen(gti.hwndCaret, ctypes.byref(pt)):
+        return None
+    if pt.x == 0 and pt.y == 0:
+        return None
+    return (pt.x, pt.y + 6)
+
+
+def make_noactivate_topmost(win: tk.Toplevel) -> None:
+    """Apply WS_EX_NOACTIVATE + WS_EX_TOOLWINDOW so clicking the popup never steals focus."""
+    try:
+        win.update_idletasks()
+        hwnd = win.winfo_id()
+        if hasattr(user32, "GetWindowLongPtrW"):
+            style = user32.GetWindowLongPtrW(hwnd, GWL_EXSTYLE)
+            user32.SetWindowLongPtrW(
+                hwnd, GWL_EXSTYLE, style | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST
+            )
+        else:
+            style = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
+            user32.SetWindowLongW(
+                hwnd, GWL_EXSTYLE, style | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST
+            )
+    except Exception:
+        pass
+
+
+class CandidatePopup:
+    """Unified Google Input Tools-style popup: Live Pre-edit bar + clickable Suggestions strip."""
+
+    BG = "#0F172A"
+    BORDER = "#38BDF8"
+    TOP_BG = "#162032"
+    CHIP_BG = "#1E293B"
+    ACTIVE_BG = "#2563EB"
+    FG = "#F8FAFC"
+    MUTED = "#94A3B8"
+
+    def __init__(self, parent: tk.Tk, on_pick) -> None:
+        self.parent = parent
+        self.on_pick = on_pick
+
+        self.win = tk.Toplevel(parent)
+        self.win.overrideredirect(True)
+        self.win.attributes("-topmost", True)
+        self.win.configure(bg=self.BORDER, padx=1, pady=1)
+
+        self.card = tk.Frame(self.win, bg=self.BG)
+        self.card.pack(fill="both", expand=True)
+
+        # Top bar: Live Pre-edit (raw English typed buffer)
+        self.top_bar = tk.Frame(self.card, bg=self.TOP_BG, padx=10, pady=4)
+        self.top_bar.pack(fill="x")
+
+        tk.Label(
+            self.top_bar,
+            text="Pre-edit:",
+            fg=self.MUTED,
+            bg=self.TOP_BG,
+            font=("Segoe UI", 8, "bold"),
+        ).pack(side="left")
+
+        self.raw_lbl = tk.Label(
+            self.top_bar,
+            text="",
+            fg=self.BORDER,
+            bg=self.TOP_BG,
+            font=("Consolas", 10, "bold"),
+        )
+        self.raw_lbl.pack(side="left", padx=(6, 12))
+
+        tk.Label(
+            self.top_bar,
+            text="1–9 / Click / Space",
+            fg=self.MUTED,
+            bg=self.TOP_BG,
+            font=("Segoe UI", 8),
+        ).pack(side="right")
+
+        # Bottom strip: Numbered candidate pills
+        self.strip = tk.Frame(self.card, bg=self.BG, padx=6, pady=6)
+        self.strip.pack(fill="x")
+
+        self.win.withdraw()
+        self._visible = False
+        make_noactivate_topmost(self.win)
+
+    def show(self, raw_buffer: str, candidates: list[str], selected_index: int) -> None:
+        if not raw_buffer or not candidates:
+            self.hide()
+            return
+
+        self.raw_lbl.configure(text=raw_buffer)
+        for child in self.strip.winfo_children():
+            child.destroy()
+
+        for idx, cand in enumerate(candidates):
+            is_active = idx == selected_index
+            is_last_raw = idx == len(candidates) - 1 and cand == raw_buffer
+            bg = self.ACTIVE_BG if is_active else self.CHIP_BG
+            fg = "#FFFFFF" if is_active else (self.MUTED if is_last_raw else self.FG)
+            lbl = tk.Label(
+                self.strip,
+                text=f"{idx + 1}. {cand}",
+                bg=bg,
+                fg=fg,
+                font=("Segoe UI", 10, "bold" if is_active else "normal"),
+                padx=8,
+                pady=4,
+                cursor="hand2",
+            )
+            lbl.pack(side="left", padx=2)
+            lbl.bind("<Button-1>", lambda _e, i=idx: self.on_pick(i))
+
+        self.win.update_idletasks()
+        pw = self.win.winfo_reqwidth()
+        ph = self.win.winfo_reqheight()
+        sw = self.parent.winfo_screenwidth()
+        sh = self.parent.winfo_screenheight()
+
+        caret = get_caret_screen_pos()
+        if caret is not None:
+            x, y = caret
+        else:
+            # Anchor cleanly right above the floating HUD bar
+            hud_x = self.parent.winfo_x()
+            hud_y = self.parent.winfo_y()
+            x = hud_x
+            y = hud_y - ph - 8
+
+        x = max(8, min(x, sw - pw - 8))
+        y = max(8, min(y, sh - ph - 8))
+        self.win.geometry(f"+{x}+{y}")
+
+        if not self._visible:
+            self.win.deiconify()
+            make_noactivate_topmost(self.win)
+            self._visible = True
+
+    def hide(self) -> None:
+        if self._visible:
+            self.win.withdraw()
+            self._visible = False
 
 
 class TeluguWindowsApp:
@@ -229,6 +402,7 @@ class TeluguWindowsApp:
         self._compact_mode = False
         self._always_on_top = True
         self._help_win = None
+        self._last_fg_hwnd = None
 
         self.root = tk.Tk()
         self.root.title("Telugu Dual Keyboard")
@@ -249,11 +423,13 @@ class TeluguWindowsApp:
         self.compact_var = tk.StringVar(value="Mini")
 
         self._build_ui()
+        self.popup = CandidatePopup(self.root, self._pick_candidate_from_ui)
         self._refresh_ui()
         self._position_bottom_right()
 
         atexit.register(self._cleanup_hook)
         self._start_hook_thread()
+        self._poll_foreground_focus()
 
     def _position_bottom_right(self) -> None:
         self.root.update_idletasks()
@@ -269,7 +445,6 @@ class TeluguWindowsApp:
         self.main_frame = tk.Frame(self.root, bg=self.BG, padx=10, pady=8)
         self.main_frame.pack(fill="both", expand=True)
 
-        # Badge showing active glyph/mode: తె | అ | EN
         self.badge_lbl = tk.Label(
             self.main_frame,
             textvariable=self.badge_var,
@@ -414,7 +589,6 @@ class TeluguWindowsApp:
             self.compact_var.set("Full")
         else:
             self.compact_var.set("Mini")
-            # Rebuild clean layout order
             for widget in self.main_frame.winfo_children():
                 widget.pack_forget()
             self.badge_lbl.pack(side="left", padx=(0, 8))
@@ -481,6 +655,10 @@ class TeluguWindowsApp:
     def _refresh_ui(self) -> None:
         with self._lock:
             mode = self.engine.mode
+            raw = self.engine.raw_buffer
+            cands = self.engine.get_candidates()
+            sel = self.engine.selected_index
+            inline = self.engine.inline_escape
 
         badges = {
             InputMode.TANGLISH: ("తె", self.ACCENT),
@@ -506,6 +684,47 @@ class TeluguWindowsApp:
                 bg=self.ACCENT if active else self.SURFACE,
                 fg="#FFFFFF" if active else "#CBD5E1",
             )
+
+        if mode == InputMode.TANGLISH and raw and not inline and cands:
+            self.popup.show(raw, cands, sel)
+        else:
+            self.popup.hide()
+
+    def _refresh_popup_only(self) -> None:
+        with self._lock:
+            mode = self.engine.mode
+            raw = self.engine.raw_buffer
+            cands = self.engine.get_candidates()
+            sel = self.engine.selected_index
+            inline = self.engine.inline_escape
+
+        if mode == InputMode.TANGLISH and raw and not inline and cands:
+            self.popup.show(raw, cands, sel)
+        else:
+            self.popup.hide()
+
+    def _pick_candidate_from_ui(self, index: int) -> None:
+        with self._lock:
+            res = self.engine.commit_candidate(index)
+        if res.backspaces or res.insert_text:
+            send_diff(res.backspaces, res.insert_text)
+        self.popup.hide()
+
+    def _poll_foreground_focus(self) -> None:
+        if self._closed:
+            return
+        fg = user32.GetForegroundWindow()
+        if fg and self._last_fg_hwnd and fg != self._last_fg_hwnd:
+            self._last_fg_hwnd = fg
+            with self._lock:
+                had_buf = bool(self.engine.raw_buffer)
+                if had_buf:
+                    self.engine.reset_buffer()
+            if had_buf:
+                self.popup.hide()
+        elif fg and not self._last_fg_hwnd:
+            self._last_fg_hwnd = fg
+        self.root.after(200, self._poll_foreground_focus)
 
     def set_mode(self, mode: InputMode) -> None:
         with self._lock:
@@ -543,23 +762,52 @@ class TeluguWindowsApp:
             if ctrl_down or alt_down or win_down:
                 return user32.CallNextHookEx(self.hook_id, nCode, wParam, lParam)
 
+            fg = user32.GetForegroundWindow()
             with self._lock:
+                if fg and self._last_fg_hwnd and fg != self._last_fg_hwnd:
+                    self.engine.reset_buffer()
+                self._last_fg_hwnd = fg
+
                 if self.engine.mode == InputMode.ENGLISH:
                     return user32.CallNextHookEx(self.hook_id, nCode, wParam, lParam)
 
-                if kb.vkCode in NAV_RESET_VKS:
+                popup_active = (
+                    self.engine.mode == InputMode.TANGLISH
+                    and bool(self.engine.raw_buffer)
+                    and not self.engine.inline_escape
+                )
+
+                # Arrow keys navigate candidates when popup is active
+                if popup_active and kb.vkCode in NAV_ARROW_VKS:
+                    delta = 1 if kb.vkCode in (VK_DOWN, VK_RIGHT) else -1
+                    self.engine.move_selection(delta)
+                    self.root.after(0, self._refresh_popup_only)
+                    return 1
+
+                if kb.vkCode == VK_ESCAPE and self.engine.raw_buffer:
                     self.engine.reset_buffer()
+                    self.root.after(0, self._refresh_popup_only)
+                    return 1
+
+                if kb.vkCode in NAV_RESET_VKS or kb.vkCode in NAV_ARROW_VKS:
+                    if self.engine.raw_buffer:
+                        self.engine.reset_buffer()
+                        self.root.after(0, self._refresh_popup_only)
                     return user32.CallNextHookEx(self.hook_id, nCode, wParam, lParam)
 
                 if kb.vkCode == VK_BACK:
                     res = self.engine.process_key("BACKSPACE")
                     if res.consumed:
                         send_diff(res.backspaces, res.insert_text)
+                        self.root.after(0, self._refresh_popup_only)
                         return 1
                     return user32.CallNextHookEx(self.hook_id, nCode, wParam, lParam)
 
                 if kb.vkCode in (VK_SPACE, VK_RETURN, VK_TAB):
-                    self.engine.process_key("SPACE")
+                    res = self.engine.process_key("SPACE")
+                    if res.backspaces or res.insert_text:
+                        send_diff(res.backspaces, res.insert_text)
+                    self.root.after(0, self._refresh_popup_only)
                     return user32.CallNextHookEx(self.hook_id, nCode, wParam, lParam)
 
                 ch = vk_to_char(kb.vkCode, kb.scanCode, shift_down=shift_down, respect_capslock=False)
@@ -567,7 +815,11 @@ class TeluguWindowsApp:
                     res = self.engine.process_key(ch)
                     if res.consumed:
                         send_diff(res.backspaces, res.insert_text)
+                        self.root.after(0, self._refresh_popup_only)
                         return 1
+                    if res.backspaces or res.insert_text:
+                        send_diff(res.backspaces, res.insert_text)
+                    self.root.after(0, self._refresh_popup_only)
 
         return user32.CallNextHookEx(self.hook_id, nCode, wParam, lParam)
 

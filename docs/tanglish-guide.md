@@ -7,6 +7,13 @@
 - **`CapsLock`**: Instant toggle between Telugu and English Skip (`Shift + CapsLock` keeps normal uppercase)
 - **`\word`**: Inline English escape while staying in Telugu mode (e.g. `\laptop ` -> `laptop `, `\\` -> `\`)
 
+## Live Pre-edit & Candidate Window
+While typing in Tanglish mode, a candidate strip appears with your raw English pre-edit buffer at the top and numbered suggestions below (your exact English input is always the **last** option):
+- **`1`–`9` or Mouse Click**: Insert that candidate immediately.
+- **`Up` / `Down` / `Left` / `Right`**: Highlight a Telugu alternative (like `స`, `శ`, `ష` for `s`, or `త`, `ట`, `థ`, `ఠ` for `t`) or the final raw English word.
+- **`Space` / `Enter`**: Commit the highlighted candidate.
+- **`Esc`**: Cancel/clear the current pre-edit buffer.
+
 ---
 
 ## Vowels & Gunintalu (అచ్చులు & గుణింతాలు)
