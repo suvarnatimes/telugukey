@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/suvarnatimes/telugukey/releases/latest"><strong>Download Latest Release (v1.4.0)</strong></a> ·
+  <a href="https://github.com/suvarnatimes/telugukey/releases/latest"><strong>Download Latest Release (v0.0.1)</strong></a> ·
   <a href="docs/tanglish-guide.md">Tanglish Guide</a> ·
   <a href="docs/inscript-keymap.md">InScript Keymap</a> ·
   <a href="docs/troubleshooting.md">Troubleshooting</a>
@@ -17,13 +17,12 @@
 
 ---
 
-## What's New in v1.4.0
-- **Natural Sunna (`ం`) Typing**: Words like `midhunam` -> `మిధునం`, `ambaram` -> `అంబరం`, `sambaram` -> `సంబరం`, `bangaaram` -> `బంగారం`, `andam` -> `అందం` now output sunna (`ం`) directly as the **1st word**, while keeping the literal `మ్` form (`మిధునమ్`, `అమ్బరమ్`, `సమ్బరమ్`) as the **2nd suggestion**.
-- **Expanded Telugu Dictionary**: Bundled 300+ common everyday Telugu words in [`core/telugu_words.json`](core/telugu_words.json) for richer live word suggestions.
-- **Live Pre-edit + Smart Candidate Window**: While typing Tanglish, a sleek non-focus-stealing floating popup displays your raw English pre-edit buffer at the top (`sa`, `namas`) and a numbered list of smart Telugu suggestions below (`1. స · 2. శ · 3. ష · 4. సా · 5. sa`) across **all** Linux X11/Wayland apps and Windows.
-- **Seamless Punctuation (`?`, `/`, `"`, `'`)**: Typing punctuation with `Shift` right after a Telugu word (`అమ్మ?`, `అమ్మ/`, `అమ్మ"`) now commits cleanly in one atomic step with no unintended space.
+## Highlights (v0.0.1)
+- **Live Pre-edit + Smart Candidate Window**: While typing Tanglish, a sleek non-focus-stealing floating popup displays your raw English pre-edit buffer at the top (`sa`, `tho`, `dho`, `namas`) and a numbered list of smart Telugu suggestions below (`1. స · 2. శ · 3. ష · 4. సా · 5. sa`) across Windows and Linux X11/Wayland.
+- **Real-World Social Tanglish + 760+ Word Lexicon**: Supports natural Reddit/X/WhatsApp spellings (`thodu` -> `తోడు`, `dhoni` -> `ధోని`, `natho` -> `నాతో`, `edho`/`edo` -> `ఏదో`, `ledhu` -> `లేదు`, `midhunam` -> `మిధునం`, `ambaram` -> `అంబరం`, `sambaram` -> `సంబరం`) with fuzzy matching and pure Telugu vocabulary in [`core/telugu_words.json`](core/telugu_words.json).
 - **No Shift Memorization Needed**: Ambiguous consonants (`s` -> `స`/`శ`/`ష`, `t` -> `త`/`ట`/`థ`/`ఠ`, `d` -> `ద`/`డ`/`ధ`/`ఢ`, `n` -> `న`/`ణ`, `l` -> `ల`/`ళ`), vowel lengths, trailing nasals (`andam` -> `అందం`), and common Telugu words are automatically suggested.
-- **Raw English Always Last**: Your exact typed English word is always placed as the **final candidate** so you can pick it with a number key, arrow keys, or mouse click whenever you want an English word mid-sentence.
+- **Seamless Punctuation (`?`, `/`, `"`, `'`)**: Typing punctuation with `Shift` right after a Telugu word (`అమ్మ?`, `అమ్మ/`, `అమ్మ"`) commits atomically with zero extra space.
+- **Raw English Always Last**: Your exact typed English word is always placed as the **final candidate** so you can pick it with a number key, arrow keys, or mouse click anytime.
 
 ---
 
@@ -55,7 +54,7 @@ Grab the ready-to-install packages from the [**GitHub Releases**](https://github
 | :--- | :--- | :--- |
 | **Windows 10 / 11 (Installer)** | `TeluguDualKeyboard-Setup.exe` | Start Menu & Desktop shortcuts, optional Run at Startup, clean uninstaller |
 | **Windows 10 / 11 (Portable)** | `TeluguDualKeyboard.exe` | Standalone executable, no installation required |
-| **Ubuntu / Debian / Mint** | `telugu-dual-keyboard_1.4.0_all.deb` | Installs both native **IBus Engine** and **Standalone Desktop Pad** |
+| **Ubuntu / Debian / Mint** | `telugu-dual-keyboard_0.0.1_all.deb` | Installs both native **IBus Engine** and **Standalone Desktop Pad** |
 | **Fedora / Arch / Other Linux** | `TeluguDualKeyboard-Linux.tar.gz` | Universal archive with install & uninstall scripts |
 
 ---
@@ -71,10 +70,10 @@ Grab the ready-to-install packages from the [**GitHub Releases**](https://github
   ```
 
 ### Linux (Ubuntu, Debian, Linux Mint)
-1. Download **`telugu-dual-keyboard_1.4.0_all.deb`** from [Releases](https://github.com/suvarnatimes/telugukey/releases/latest).
+1. Download **`telugu-dual-keyboard_0.0.1_all.deb`** from [Releases](https://github.com/suvarnatimes/telugukey/releases/latest).
 2. Install or upgrade cleanly:
    ```bash
-   sudo apt install ./telugu-dual-keyboard_1.4.0_all.deb
+   sudo apt install ./telugu-dual-keyboard_0.0.1_all.deb
    ```
 3. Enable the system-wide IBus input source (first-time setup):
    - Open **Settings -> Keyboard -> Input Sources -> Add (`+`)** -> search **Telugu** -> select **Telugu Dual (Tanglish + Direct)**.

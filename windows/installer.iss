@@ -2,7 +2,7 @@
 ; Compile with: iscc windows\installer.iss
 
 #define MyAppName "Telugu Dual Keyboard"
-#define MyAppVersion "1.4.0"
+#define MyAppVersion "0.0.1"
 #define MyAppPublisher "suvarnatimes"
 #define MyAppURL "https://github.com/suvarnatimes/telugukey"
 #define MyAppExeName "TeluguDualKeyboard.exe"

@@ -15,10 +15,10 @@
     {"latin": "Ru / R", "telugu": "ఋ", "matra": "ృ"},
     {"latin": "RU", "telugu": "ౠ", "matra": "ౄ"},
     {"latin": "e", "telugu": "ఎ", "matra": "ె"},
-    {"latin": "ae / E", "telugu": "ఏ", "matra": "ే"},
+    {"latin": "ae / ea / E", "telugu": "ఏ", "matra": "ే"},
     {"latin": "ai / ei", "telugu": "ఐ", "matra": "ై"},
     {"latin": "o", "telugu": "ఒ", "matra": "ొ"},
-    {"latin": "oe / O", "telugu": "ఓ", "matra": "ో"},
+    {"latin": "oe / oa / O", "telugu": "ఓ", "matra": "ో"},
     {"latin": "au / ou", "telugu": "ఔ", "matra": "ౌ"}
   ],
   "tanglish_consonants": [

@@ -66,12 +66,12 @@ jobs:
           ./linux/build_deb.sh
           ./linux/build_tarball.sh
       - name: Verify Debian package metadata
-        run: dpkg-deb --info dist/telugu-dual-keyboard_1.4.0_all.deb
+        run: dpkg-deb --info dist/telugu-dual-keyboard_0.0.1_all.deb
       - uses: actions/upload-artifact@v4
         with:
           name: linux-packages
           path: |
-            dist/telugu-dual-keyboard_1.4.0_all.deb
+            dist/telugu-dual-keyboard_0.0.1_all.deb
             dist/TeluguDualKeyboard-Linux.tar.gz
 
   release:
@@ -90,5 +90,5 @@ jobs:
           files: |
             artifacts/TeluguDualKeyboard-Setup.exe
             artifacts/TeluguDualKeyboard.exe
-            artifacts/telugu-dual-keyboard_1.4.0_all.deb
+            artifacts/telugu-dual-keyboard_0.0.1_all.deb
             artifacts/TeluguDualKeyboard-Linux.tar.gz

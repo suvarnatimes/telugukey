@@ -523,7 +523,7 @@ class IMApp:
             component = IBus.Component.new(
                 "org.freedesktop.IBus.TeluguDual",
                 "Telugu Dual Keyboard (Tanglish + Direct + Skip)",
-                "1.4.0",
+                "0.0.1",
                 "MIT",
                 "Telugu Dual Keyboard",
                 "https://github.com/suvarnatimes/telugukey",

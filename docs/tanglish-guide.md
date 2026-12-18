@@ -29,10 +29,10 @@ While typing in Tanglish mode, a candidate strip appears with your raw English p
 | `Ru` / `R` | ఋ | ృ | `kRu` -> కృ |
 | `RU` | ౠ | ౄ | `kRU` -> కౄ |
 | `e` | ఎ | ె | `ke` -> కె |
-| `ae` / `E` | ఏ | ే | `kae` -> కే |
+| `ae` / `ea` / `E` | ఏ | ే | `kae` / `kea` -> కే |
 | `ai` / `ei` | ఐ | ై | `kai` -> కై |
 | `o` | ఒ | ొ | `ko` -> కొ |
-| `oe` / `O` | ఓ | ో | `koe` -> కో |
+| `oe` / `oa` / `O` | ఓ | ో | `koe` / `koa` -> కో |
 | `au` / `ou` | ఔ | ౌ | `kau` -> కౌ |
 
 ## Modifiers (ఉభయాక్షరాలు)

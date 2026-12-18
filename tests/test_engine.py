@@ -258,6 +258,15 @@ class TestTeluguEngine(unittest.TestCase):
         self.assertIn("ఏ", e_cands)
         self.assertGreater(len(e_cands), 3)
 
+        # Social/Reddit Tanglish: tho/dho/thodu/dhoni/natho/ledhu
+        self.assertIn("తో", get_candidates("tho"))
+        self.assertIn("దో", get_candidates("dho"))
+        self.assertIn("తోడు", get_candidates("thodu"))
+        self.assertIn("ధోని", get_candidates("dhoni"))
+        self.assertIn("నాతో", get_candidates("natho"))
+        self.assertIn("లేదు", get_candidates("ledhu"))
+        self.assertIn("తోపు", get_candidates("thopu"))
+
     def test_candidates_raw_english_last_and_unique(self):
         samples = [
             "s", "sa", "t", "d", "n", "l", "k", "g", "ch", "p", "b",
