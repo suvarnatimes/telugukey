@@ -1,0 +1,33 @@
+{
+  "shortcuts": [
+    {"keys": "Ctrl + Space", "action": "Cycle mode: Tanglish -> Direct InScript -> English Skip"},
+    {"keys": "CapsLock", "action": "Quick toggle between Telugu and English Skip"},
+    {"keys": "Shift + CapsLock", "action": "Normal system CapsLock (uppercase)"},
+    {"keys": "\\word", "action": "Inline English escape while staying in Telugu mode (e.g. \\laptop )"}
+  ],
+  "tanglish_vowels": [
+    {"latin": "a", "telugu": "అ", "matra": "(inherent)"},
+    {"latin": "aa / A", "telugu": "ఆ", "matra": "ా"},
+    {"latin": "i", "telugu": "ఇ", "matra": "ి"},
+    {"latin": "ii / ee / I", "telugu": "ఈ", "matra": "ీ"},
+    {"latin": "u", "telugu": "ఉ", "matra": "ు"},
+    {"latin": "uu / oo / U", "telugu": "ఊ", "matra": "ూ"},
+    {"latin": "Ru / R", "telugu": "ఋ", "matra": "ృ"},
+    {"latin": "RU", "telugu": "ౠ", "matra": "ౄ"},
+    {"latin": "e", "telugu": "ఎ", "matra": "ె"},
+    {"latin": "ae / E", "telugu": "ఏ", "matra": "ే"},
+    {"latin": "ai / ei", "telugu": "ఐ", "matra": "ై"},
+    {"latin": "o", "telugu": "ఒ", "matra": "ొ"},
+    {"latin": "oe / O", "telugu": "ఓ", "matra": "ో"},
+    {"latin": "au / ou", "telugu": "ఔ", "matra": "ౌ"}
+  ],
+  "tanglish_consonants": [
+    {"group": "Velar", "pairs": "k:క  kh/K:ఖ  g:గ  gh/G:ఘ  ng/~n:ఙ"},
+    {"group": "Palatal", "pairs": "ch/c:చ  chh/Ch/C:ఛ  j/z:జ  jh/J:ఝ  ny/nj:ఞ"},
+    {"group": "Retroflex", "pairs": "T:ట  Th:ఠ  D:డ  Dh:ఢ  N:ణ"},
+    {"group": "Dental", "pairs": "t:త  th:థ  d:ద  dh:ధ  n:న"},
+    {"group": "Labial", "pairs": "p:ప  ph/f/P:ఫ  b:బ  bh/B:భ  m:మ"},
+    {"group": "Approximants & Sibilants", "pairs": "y:య  r:ర  rr:ఱ  l:ల  L:ళ  v/w:వ  sh/S:శ  Sh/shh:ష  s:స  h:హ"},
+    {"group": "Conjuncts & Modifiers", "pairs": "ksh/x:క్ష  tr:త్ర  jny/gy:జ్ఞ  M:ం  H:ః  @:ఁ"}
+  ]
+}

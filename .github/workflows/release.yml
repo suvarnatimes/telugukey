@@ -1,0 +1,94 @@
+name: Build & Publish Telugu Dual Keyboard
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run core engine unit tests
+        run: python -m unittest discover -s tests -v
+
+  build-windows:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run core engine unit tests on Windows
+        run: python -m unittest discover -s tests -v
+      - name: Install PyInstaller
+        run: python -m pip install --upgrade pyinstaller
+      - name: Build TeluguDualKeyboard.exe
+        run: pyinstaller --noconfirm windows/TeluguDualKeyboard.spec
+      - name: Build Windows Installer with Inno Setup
+        shell: cmd
+        run: |
+          if exist "%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe" (
+            "%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe" windows\installer.iss
+          ) else (
+            choco install innosetup -y --no-progress
+            "%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe" windows\installer.iss
+          )
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-binaries
+          path: |
+            dist/TeluguDualKeyboard.exe
+            dist/TeluguDualKeyboard-Setup.exe
+
+  build-linux:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Debian package and Universal Linux tarball
+        run: |
+          chmod +x linux/*.sh linux/ibus-telugu-dual/*.sh
+          ./linux/build_deb.sh
+          ./linux/build_tarball.sh
+      - name: Verify Debian package metadata
+        run: dpkg-deb --info dist/telugu-dual-keyboard_1.0.0_all.deb
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-packages
+          path: |
+            dist/telugu-dual-keyboard_1.0.0_all.deb
+            dist/TeluguDualKeyboard-Linux.tar.gz
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build-windows, build-linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            artifacts/TeluguDualKeyboard-Setup.exe
+            artifacts/TeluguDualKeyboard.exe
+            artifacts/telugu-dual-keyboard_1.0.0_all.deb
+            artifacts/TeluguDualKeyboard-Linux.tar.gz

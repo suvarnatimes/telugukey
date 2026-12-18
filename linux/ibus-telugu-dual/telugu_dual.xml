@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component>
+  <name>org.freedesktop.IBus.TeluguDual</name>
+  <description>Telugu Dual Keyboard (Tanglish + Direct InScript + Skip)</description>
+  <exec>/usr/bin/python3 /usr/share/ibus-telugu-dual/engine.py --ibus</exec>
+  <version>1.0.0</version>
+  <author>Telugu Dual Keyboard (suvarnatimes)</author>
+  <license>MIT</license>
+  <homepage>https://github.com/suvarnatimes/telugukey</homepage>
+  <textdomain>ibus-telugu-dual</textdomain>
+  <engines>
+    <engine>
+      <name>telugu-dual</name>
+      <language>te</language>
+      <license>MIT</license>
+      <author>Telugu Dual Keyboard (suvarnatimes)</author>
+      <layout>us</layout>
+      <longname>Telugu Dual (Tanglish + Direct)</longname>
+      <description>Tanglish phonetic, Direct InScript, and instant English Skip</description>
+      <icon>/usr/share/icons/hicolor/128x128/apps/telugu-dual-keyboard.png</icon>
+      <symbol>తె</symbol>
+      <rank>99</rank>
+    </engine>
+  </engines>
+</component>
