@@ -267,6 +267,24 @@ class TestTeluguEngine(unittest.TestCase):
         self.assertIn("లేదు", get_candidates("ledhu"))
         self.assertIn("తోపు", get_candidates("thopu"))
 
+        # All CV syllables offer long vowels & retroflexes cleanly
+        self.assertIn("జో", get_candidates("jo"))
+        self.assertIn("మో", get_candidates("mo"))
+        self.assertIn("డో", get_candidates("do"))
+        self.assertIn("టో", get_candidates("to"))
+        self.assertIn("కూ", get_candidates("ku"))
+        self.assertIn("దూ", get_candidates("du"))
+        self.assertIn("తూ", get_candidates("tu"))
+        self.assertIn("జూ", get_candidates("ju"))
+
+        # 64k+ lexicon: poetic, Sanskrit-mixed, pure Telugu, and places
+        self.assertIn("కనుదోయి", get_candidates("kanudoyi"))
+        self.assertIn("పయోధి", get_candidates("payodhi"))
+        self.assertIn("వెన్నెల", get_candidates("vennela"))
+        self.assertIn("శ్రీశైలం", get_candidates("srishailam"))
+        self.assertIn("భద్రాచలం", get_candidates("bhadrachalam"))
+        self.assertIn("విజయవాడ", get_candidates("vijayawada"))
+
     def test_candidates_raw_english_last_and_unique(self):
         samples = [
             "s", "sa", "t", "d", "n", "l", "k", "g", "ch", "p", "b",

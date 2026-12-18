@@ -365,25 +365,104 @@ def _transliterate_tanglish_literal(text: str) -> str:
 
 
 _KEYMAP_CACHE: Optional[Dict[str, Any]] = None
-_WORDS_CACHE: Optional[Dict[str, Any]] = None
+_WORDS_CACHE: Optional[Dict[str, str]] = None
 _FUZZY_WORDS_CACHE: Optional[Dict[str, List[str]]] = None
+_LEX_EXACT_CACHE: Optional[Dict[str, List[str]]] = None
+_LEX_PREFIX_CACHE: Optional[Dict[str, List[str]]] = None
 
 
 def _fuzzy_tanglish_key(word: str) -> str:
-    """Normalize casual Reddit/X Tanglish spellings into a phonetic skeleton."""
-    s = word.lower()
-    for src, dst in (
-        ("aa", "a"), ("ee", "i"), ("ii", "i"), ("oo", "u"), ("uu", "u"),
-        ("ae", "e"), ("ea", "e"), ("oe", "o"), ("oa", "o"),
-        ("chh", "c"), ("shh", "s"), ("ksh", "x"),
-        ("ch", "c"), ("kh", "k"), ("gh", "g"), ("jh", "j"),
-        ("th", "t"), ("dh", "d"), ("ph", "p"), ("bh", "b"), ("sh", "s"),
-        ("kk", "k"), ("gg", "g"), ("cc", "c"), ("jj", "j"),
-        ("tt", "t"), ("dd", "d"), ("nn", "n"), ("pp", "p"), ("bb", "b"),
-        ("mm", "m"), ("ll", "l"), ("vv", "v"), ("ss", "s"), ("rr", "r"),
-    ):
-        s = s.replace(src, dst)
-    return s
+    """Normalize casual Reddit/X Tanglish spellings into a phonetic skeleton matching telugu_lexicon.txt."""
+    # Map common multi-char tokens while keeping track of explicit 'M'
+    s = word.strip()
+    out: List[str] = []
+    i = 0
+    n = len(s)
+    in_word = False
+    after_vowel = False
+
+    while i < n:
+        low = s[i:].lower()
+        ch = s[i]
+        if ch == "M":
+            out.append("M")
+            after_vowel = False
+            in_word = True
+            i += 1
+            continue
+        matched = False
+        for src, dst, is_vow in (
+            ("ksh", "x", False),
+            ("chh", "c", False),
+            ("shh", "s", False),
+            ("ch", "c", False),
+            ("kh", "k", False),
+            ("gh", "g", False),
+            ("jh", "j", False),
+            ("th", "t", False),
+            ("dh", "d", False),
+            ("ph", "p", False),
+            ("bh", "b", False),
+            ("sh", "s", False),
+            ("nj", "n", False),
+            ("~n", "n", False),
+            ("aa", "a", True),
+            ("ee", "i", True),
+            ("ii", "i", True),
+            ("oo", "u", True),
+            ("uu", "u", True),
+            ("ae", "e", True),
+            ("ea", "e", True),
+            ("oe", "o", True),
+            ("oa", "o", True),
+            ("ai", "ai", True),
+            ("ei", "ai", True),
+            ("au", "au", True),
+            ("ou", "au", True),
+            ("Ru", "ru", True),
+            ("RU", "ru", True),
+        ):
+            if low.startswith(src.lower()):
+                out.append(dst)
+                after_vowel = is_vow
+                in_word = True
+                i += len(src)
+                matched = True
+                break
+        if matched:
+            continue
+
+        c = ch.lower()
+        next_c = s[i + 1].lower() if i + 1 < n else ""
+        if in_word and after_vowel:
+            if c == "m" and (i + 1 == n or next_c in "bpkggcjtTdDsSh"):
+                out.append("M")
+                after_vowel = False
+                i += 1
+                continue
+            if c == "n" and next_c in "kggcjtd":
+                out.append("M")
+                after_vowel = False
+                i += 1
+                continue
+
+        if c in "aeiou":
+            out.append(c)
+            after_vowel = True
+            in_word = True
+        elif c.isalpha():
+            mapped = {"f": "p", "w": "v", "z": "j", "q": "k"}.get(c, c)
+            out.append(mapped)
+            after_vowel = False
+            in_word = True
+        i += 1
+
+    collapsed: List[str] = []
+    for c in "".join(out):
+        if collapsed and c == collapsed[-1] and c.islower():
+            continue
+        collapsed.append(c)
+    return "".join(collapsed)
 
 
 def get_keymap_reference() -> Dict[str, Any]:
@@ -404,15 +483,20 @@ def get_keymap_reference() -> Dict[str, Any]:
     return _KEYMAP_CACHE
 
 
-def _load_word_lexicon() -> Tuple[Dict[str, str], Dict[str, List[str]]]:
-    """Load offline common Telugu word dictionary and fuzzy index lazily."""
-    global _WORDS_CACHE, _FUZZY_WORDS_CACHE
-    if _WORDS_CACHE is not None and _FUZZY_WORDS_CACHE is not None:
-        return _WORDS_CACHE, _FUZZY_WORDS_CACHE
+def _load_word_lexicon() -> Tuple[Dict[str, str], Dict[str, List[str]], Dict[str, List[str]], Dict[str, List[str]]]:
+    """Load curated Tanglish dictionary and 64k+ Telugu corpus lexicon lazily."""
+    global _WORDS_CACHE, _FUZZY_WORDS_CACHE, _LEX_EXACT_CACHE, _LEX_PREFIX_CACHE
+    if (
+        _WORDS_CACHE is not None
+        and _FUZZY_WORDS_CACHE is not None
+        and _LEX_EXACT_CACHE is not None
+        and _LEX_PREFIX_CACHE is not None
+    ):
+        return _WORDS_CACHE, _FUZZY_WORDS_CACHE, _LEX_EXACT_CACHE, _LEX_PREFIX_CACHE
 
-    lex_path = Path(__file__).resolve().parent / "telugu_words.json"
+    base_dir = Path(__file__).resolve().parent
     try:
-        data = json.loads(lex_path.read_text(encoding="utf-8"))
+        data = json.loads((base_dir / "telugu_words.json").read_text(encoding="utf-8"))
         words: Dict[str, str] = data.get("words", {})
     except OSError:
         words = {}
@@ -424,9 +508,32 @@ def _load_word_lexicon() -> Tuple[Dict[str, str], Dict[str, List[str]]]:
         if v not in bucket:
             bucket.append(v)
 
+    lex_exact: Dict[str, List[str]] = {}
+    lex_prefix: Dict[str, List[str]] = {}
+    lex_path = base_dir / "telugu_lexicon.txt"
+    if lex_path.exists():
+        try:
+            for idx, row in enumerate(lex_path.read_text(encoding="utf-8").splitlines()):
+                if "\t" not in row:
+                    continue
+                sk, w = row.split("\t", 1)
+                eb = lex_exact.setdefault(sk, [])
+                if len(eb) < 6:
+                    eb.append(w)
+                if idx < 18000:
+                    for plen in (3, 4, 5):
+                        if len(sk) >= plen:
+                            pb = lex_prefix.setdefault(sk[:plen], [])
+                            if len(pb) < 6:
+                                pb.append(w)
+        except OSError:
+            pass
+
     _WORDS_CACHE = words
     _FUZZY_WORDS_CACHE = fuzzy
-    return _WORDS_CACHE, _FUZZY_WORDS_CACHE
+    _LEX_EXACT_CACHE = lex_exact
+    _LEX_PREFIX_CACHE = lex_prefix
+    return _WORDS_CACHE, _FUZZY_WORDS_CACHE, _LEX_EXACT_CACHE, _LEX_PREFIX_CACHE
 
 
 def _add_unique(bucket: List[str], seen: set[str], candidate: str, limit: int) -> None:
@@ -441,7 +548,7 @@ def get_candidates(raw_buffer: str, max_results: int = 6) -> List[str]:
 
     Order:
       1. Exact primary Tanglish transliteration
-      2. Literal మ్/న్ alternative + offline lexicon / fuzzy Tanglish matches
+      2. Literal మ్/న్ alternative + curated/corpus dictionary matches (64k+ words)
       3. Colloquial phonetic combos (th/t, dh/d, o/oe, etc.) + vowel/consonant variants
       Last: Exact raw English input (never first)
     """
@@ -464,32 +571,44 @@ def get_candidates(raw_buffer: str, max_results: int = 6) -> List[str]:
         telugu_cands.append(primary)
 
     tokens = _tokenize_tanglish(raw_buffer)
-    exact_words, fuzzy_words = _load_word_lexicon()
+    exact_words, fuzzy_words, lex_exact, lex_prefix = _load_word_lexicon()
     lower_buf = raw_buffer.lower()
+    fuzzy_buf = _fuzzy_tanglish_key(raw_buffer)
 
     # 2nd option when auto-sunna changed a word: preserve the literal మ్/న్ form
     literal = _transliterate_tanglish_literal(raw_buffer)
     if literal != primary:
         _add_unique(telugu_cands, seen, literal, telugu_limit)
 
-    # Exact word dictionary hit (e.g. thodu -> తోడు, dhoni -> ధోని, edo -> ఏదో)
+    # Exact curated word dictionary hit (e.g. thodu -> తోడు, dhoni -> ధోని, edo -> ఏదో)
     if lower_buf in exact_words:
         _add_unique(telugu_cands, seen, exact_words[lower_buf], telugu_limit)
 
-    # Fuzzy social-Tanglish dictionary hit (e.g. thoadu -> తోడు, dhoani -> ధోని, ledhu -> లేదు)
+    # Fuzzy social-Tanglish dictionary hit + 64k corpus exact skeleton hit
     if len(lower_buf) >= 3:
-        for word in fuzzy_words.get(_fuzzy_tanglish_key(lower_buf), ()):
+        for word in fuzzy_words.get(fuzzy_buf, ()):
+            _add_unique(telugu_cands, seen, word, telugu_limit)
+        for word in lex_exact.get(fuzzy_buf, ()):
             _add_unique(telugu_cands, seen, word, telugu_limit)
 
-    # Common Telugu word prefix suggestions from offline lexicon (3+ chars at top)
+    # Common Telugu word prefix suggestions from curated & 64k corpus (3+ chars at top)
     if len(lower_buf) >= 3:
         lex_hits = 0
         for k, word in exact_words.items():
-            if k.startswith(lower_buf) and lex_hits < 3:
+            if k.startswith(lower_buf) and lex_hits < 2:
                 before = len(telugu_cands)
                 _add_unique(telugu_cands, seen, word, telugu_limit)
                 if len(telugu_cands) > before:
                     lex_hits += 1
+        for pkey in (fuzzy_buf[:5], fuzzy_buf[:4], fuzzy_buf[:3]):
+            if len(pkey) >= 3:
+                for word in lex_prefix.get(pkey, ()):
+                    if lex_hits >= 3:
+                        break
+                    before = len(telugu_cands)
+                    _add_unique(telugu_cands, seen, word, telugu_limit)
+                    if len(telugu_cands) > before:
+                        lex_hits += 1
 
     # Single bare vowel: offer long/short + dictionary hits
     if len(tokens) == 1 and tokens[0][0] == "vow":
@@ -531,13 +650,28 @@ def get_candidates(raw_buffer: str, max_results: int = 6) -> List[str]:
             "t" if (kind == "con" and tok == "th") else ("d" if (kind == "con" and tok == "dh") else tok)
             for kind, tok in tokens
         ]
-        # With first vowel lengthened (e.g. tho -> తో, dho -> దో, thopu -> తోపు)
         if vow_indices:
             deasp_long = list(deaspirated)
             vi0 = vow_indices[0]
             deasp_long[vi0] = _VOWEL_ALTS[tokens[vi0][1]][0]
             _add_unique(telugu_cands, seen, transliterate_tanglish("".join(deasp_long)), telugu_limit)
         _add_unique(telugu_cands, seen, transliterate_tanglish("".join(deaspirated)), telugu_limit)
+
+    # For 2-token CV syllables with non-'a' vowel (e.g. jo, do, to, mo, ku, du, ju),
+    # include the long-vowel form (జో, దో, తో, మో, కూ, దూ, జూ) right near the top
+    if (
+        len(tokens) == 2
+        and tokens[0][0] == "con"
+        and tokens[1][0] == "vow"
+        and tokens[1][1] in _VOWEL_ALTS
+        and tokens[1][1] != "a"
+    ):
+        long_v = _VOWEL_ALTS[tokens[1][1]][0]
+        _add_unique(telugu_cands, seen, transliterate_tanglish(tokens[0][1] + long_v), telugu_limit)
+        if tokens[0][1] in ("t", "d"):
+            retro = "T" if tokens[0][1] == "t" else "D"
+            _add_unique(telugu_cands, seen, transliterate_tanglish(retro + tokens[1][1]), telugu_limit)
+            _add_unique(telugu_cands, seen, transliterate_tanglish(retro + long_v), telugu_limit)
 
     # Consonant ambiguity substitutions (retroflex/aspirated/sibilant variants)
     for idx, (kind, tok) in enumerate(tokens):
