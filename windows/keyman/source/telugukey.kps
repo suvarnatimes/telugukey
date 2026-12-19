@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package>
+  <System>
+    <KeymanDeveloperVersion>18.0.0.0</KeymanDeveloperVersion>
+    <FileVersion>7.0</FileVersion>
+  </System>
+  <Options>
+    <ExecuteProgram></ExecuteProgram>
+    <ReadMeFile>readme.htm</ReadMeFile>
+    <MSIFileName></MSIFileName>
+    <MSIOptions></MSIOptions>
+    <FollowKeyboardVersion/>
+  </Options>
+  <StartMenu>
+    <Folder></Folder>
+    <Items/>
+  </StartMenu>
+  <Info>
+    <Name URL="">Telugu Dual Keyboard</Name>
+    <Copyright URL="">Copyright (c) 2026 suvarnatimes (MIT)</Copyright>
+    <Author URL="">suvarnatimes</Author>
+    <Version URL="">0.0.1</Version>
+    <WebSite URL="https://github.com/suvarnatimes/telugukey">https://github.com/suvarnatimes/telugukey</WebSite>
+    <Description URL="">Native Windows Language Bar keyboard for Telugu Dual Keyboard: Tanglish Phonetic, Direct InScript, and English Skip (Ctrl+Space / CapsLock / \\word).</Description>
+  </Info>
+  <Files>
+    <File>
+      <Name>..\build\telugukey.kmx</Name>
+      <Description></Description>
+      <CopyLocation>0</CopyLocation>
+      <FileType>.kmx</FileType>
+    </File>
+    <File>
+      <Name>welcome.htm</Name>
+      <Description>File welcome.htm</Description>
+      <CopyLocation>0</CopyLocation>
+      <FileType>.htm</FileType>
+    </File>
+    <File>
+      <Name>readme.htm</Name>
+      <Description>File readme.htm</Description>
+      <CopyLocation>0</CopyLocation>
+      <FileType>.htm</FileType>
+    </File>
+  </Files>
+  <Keyboards>
+    <Keyboard>
+      <Name>Telugu Dual Keyboard</Name>
+      <ID>telugukey</ID>
+      <Version>0.0.1</Version>
+      <Languages>
+        <Language ID="te">Telugu</Language>
+      </Languages>
+    </Keyboard>
+  </Keyboards>
+  <Strings/>
+</Package>

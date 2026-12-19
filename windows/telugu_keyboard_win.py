@@ -167,10 +167,26 @@ user32.PostThreadMessageW.restype = wintypes.BOOL
 user32.GetForegroundWindow.restype = wintypes.HWND
 user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
 user32.GetWindowThreadProcessId.restype = wintypes.DWORD
+user32.GetKeyboardLayout.argtypes = [wintypes.DWORD]
+user32.GetKeyboardLayout.restype = wintypes.HKL
 user32.GetGUIThreadInfo.argtypes = [wintypes.DWORD, ctypes.POINTER(GUITHREADINFO)]
 user32.GetGUIThreadInfo.restype = wintypes.BOOL
 user32.ClientToScreen.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.POINT)]
 user32.ClientToScreen.restype = wintypes.BOOL
+
+TELUGU_LANGID = 0x044A
+
+
+def is_native_telugu_layout_active(hwnd: int | None = None) -> bool:
+    """Return True when the foreground window uses a native Windows Telugu Language Bar layout."""
+    fg = hwnd or user32.GetForegroundWindow()
+    if not fg:
+        return False
+    tid = user32.GetWindowThreadProcessId(fg, None)
+    if not tid:
+        return False
+    hkl = int(user32.GetKeyboardLayout(tid))
+    return (hkl & 0xFFFF) == TELUGU_LANGID
 
 
 def send_diff(backspaces: int, text: str) -> None:
@@ -435,6 +451,7 @@ class TeluguWindowsApp:
         self._always_on_top = True
         self._help_win = None
         self._last_fg_hwnd = None
+        self._native_te_active = False
 
         self.root = tk.Tk()
         self.root.title("Telugu Dual Keyboard")
@@ -691,6 +708,16 @@ class TeluguWindowsApp:
             cands = self.engine.get_candidates()
             sel = self.engine.selected_index
             inline = self.engine.inline_escape
+            native_te = self._native_te_active
+
+        if native_te:
+            self.badge_var.set("OS")
+            self.badge_lbl.configure(bg="#0D9488")
+            self.mode_var.set("Language Bar (TE)")
+            for btn in (self.btn_tan, self.btn_ins, self.btn_eng):
+                btn.configure(bg=self.SURFACE, fg="#CBD5E1")
+            self.popup.hide()
+            return
 
         badges = {
             InputMode.TANGLISH: ("తె", self.ACCENT),
@@ -746,6 +773,10 @@ class TeluguWindowsApp:
         if self._closed:
             return
         fg = user32.GetForegroundWindow()
+        native_te = is_native_telugu_layout_active(fg)
+        state_changed = native_te != self._native_te_active
+        self._native_te_active = native_te
+
         if fg and self._last_fg_hwnd and fg != self._last_fg_hwnd:
             self._last_fg_hwnd = fg
             with self._lock:
@@ -756,6 +787,12 @@ class TeluguWindowsApp:
                 self.popup.hide()
         elif fg and not self._last_fg_hwnd:
             self._last_fg_hwnd = fg
+
+        if state_changed:
+            if native_te:
+                with self._lock:
+                    self.engine.reset_buffer()
+            self._refresh_ui()
         self.root.after(200, self._poll_foreground_focus)
 
     def set_mode(self, mode: InputMode) -> None:
@@ -769,6 +806,23 @@ class TeluguWindowsApp:
             if kb.flags & LLKHF_INJECTED:
                 return user32.CallNextHookEx(self.hook_id, nCode, wParam, lParam)
 
+            fg = user32.GetForegroundWindow()
+            native_te = is_native_telugu_layout_active(fg)
+            if native_te:
+                changed = False
+                with self._lock:
+                    if not self._native_te_active:
+                        self._native_te_active = True
+                        changed = True
+                    if self.engine.raw_buffer:
+                        self.engine.reset_buffer()
+                        changed = True
+                    if fg and fg != self._last_fg_hwnd:
+                        self._last_fg_hwnd = fg
+                if changed:
+                    self.root.after(0, self._refresh_ui)
+                return user32.CallNextHookEx(self.hook_id, nCode, wParam, lParam)
+
             ctrl_down = bool(user32.GetAsyncKeyState(VK_CONTROL) & 0x8000)
             alt_down = bool(user32.GetAsyncKeyState(VK_MENU) & 0x8000)
             shift_down = bool(user32.GetAsyncKeyState(VK_SHIFT) & 0x8000)
@@ -780,6 +834,7 @@ class TeluguWindowsApp:
             # Ctrl + Space cycles Tanglish -> Direct -> English
             if ctrl_down and not alt_down and not win_down and kb.vkCode == VK_SPACE:
                 with self._lock:
+                    self._native_te_active = False
                     self.engine.cycle_mode()
                 self.root.after(0, self._refresh_ui)
                 return 1
@@ -787,6 +842,7 @@ class TeluguWindowsApp:
             # CapsLock tap toggles English Skip (Shift+CapsLock keeps normal CapsLock)
             if kb.vkCode == VK_CAPITAL and not shift_down and not ctrl_down and not alt_down:
                 with self._lock:
+                    self._native_te_active = False
                     self.engine.toggle_english_skip()
                 self.root.after(0, self._refresh_ui)
                 return 1
@@ -794,8 +850,10 @@ class TeluguWindowsApp:
             if ctrl_down or alt_down or win_down:
                 return user32.CallNextHookEx(self.hook_id, nCode, wParam, lParam)
 
-            fg = user32.GetForegroundWindow()
             with self._lock:
+                if self._native_te_active:
+                    self._native_te_active = False
+                    self.root.after(0, self._refresh_ui)
                 if fg and self._last_fg_hwnd and fg != self._last_fg_hwnd:
                     self.engine.reset_buffer()
                 self._last_fg_hwnd = fg

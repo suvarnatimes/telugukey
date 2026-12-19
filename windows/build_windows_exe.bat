@@ -1,36 +1,35 @@
 @echo off
-setlocal
-cd /d "%~dp0.."
+setlocal EnableExtensions
 
-python -m pip install --upgrade pyinstaller
-if errorlevel 1 (
-  echo Failed to install PyInstaller.
-  exit /b 1
+cd /d "%~dp0\.."
+
+echo [1/4] Generating Keyman and MSKLC layout sources...
+python windows\keyman\generate_layouts.py
+if errorlevel 1 exit /b 1
+
+where npx >nul 2>&1
+if not errorlevel 1 (
+    echo [2/4] Compiling Keyman .kmx and .kmp package...
+    if not exist "windows\keyman\build" mkdir "windows\keyman\build"
+    call npx --yes @keymanapp/kmc build windows\keyman\source\telugukey.kmn --out-file windows\keyman\build\telugukey.kmx
+    if errorlevel 1 exit /b 1
+    call npx --yes @keymanapp/kmc build windows\keyman\source\telugukey.kps --out-file windows\keyman\build\telugukey.kmp
+    if errorlevel 1 exit /b 1
+) else (
+    echo [2/4] Warning: npx not found; expecting prebuilt windows\keyman\build\telugukey.kmp
 )
 
-pyinstaller --noconfirm --onefile --windowed --icon=assets\icons\app.ico --name TeluguDualKeyboard --add-data "core;core" --add-data "assets;assets" windows\telugu_keyboard_win.py
-if errorlevel 1 (
-  echo PyInstaller build failed.
-  exit /b 1
-)
-
-echo Built standalone executable at dist\TeluguDualKeyboard.exe
+echo [3/4] Building TeluguDualKeyboard.exe with PyInstaller...
+pyinstaller --noconfirm windows\TeluguDualKeyboard.spec
+if errorlevel 1 exit /b 1
 
 where iscc >nul 2>&1
 if not errorlevel 1 (
-  iscc windows\installer.iss
-  if not errorlevel 1 (
-    echo Built Windows installer at dist\TeluguDualKeyboard-Setup.exe
-  )
+    echo [4/4] Building TeluguDualKeyboard-Setup.exe with Inno Setup...
+    iscc windows\installer.iss
+    if errorlevel 1 exit /b 1
 ) else (
-  if exist "%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe" (
-    "%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe" windows\installer.iss
-    if not errorlevel 1 (
-      echo Built Windows installer at dist\TeluguDualKeyboard-Setup.exe
-    )
-  ) else (
-    echo Note: Inno Setup 6 not found; skipping TeluguDualKeyboard-Setup.exe compilation.
-  )
+    echo [4/4] Inno Setup (iscc) not found on PATH; skipping Setup installer.
 )
 
-pause
+echo Build complete! Outputs in dist\ and windows\keyman\build\.

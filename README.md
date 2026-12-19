@@ -43,6 +43,9 @@
   - **`\word`**: Inline English escape while staying in Telugu mode (e.g., `\laptop telugu` -> `laptop తెలుగు`).
 - **Zero Bloat, 100% Offline**
   - Powered by a single shared Python Telugu Unicode engine ([`core/telugu_engine.py`](core/telugu_engine.py)) + bundled offline lexicon ([`core/telugu_words.json`](core/telugu_words.json)).
+- **Native OS Integration (Windows Language Bar & Linux IBus)**
+  - **Windows:** Choose between the floating `TeluguDualKeyboard.exe` HUD (with live Candidate Window) or native **Windows Language Bar** integration via the bundled Keyman package (`telugukey.kmp`) and MSKLC layout (`telugu_inscript.klc`). Switching to a native Windows `te-IN` layout via `Win+Space` automatically puts the background hook in standby so keystrokes are never double-converted.
+  - **Linux:** Native IBus input method (`Ctrl+Space` / `CapsLock` + X11/Wayland candidate lookup) plus Standalone Pad.
 
 ---
 
@@ -99,7 +102,7 @@ telugukey/
 ├── .github/workflows/release.yml   # Automated Windows + Linux builds & GitHub Release publishing
 ├── assets/icons/                   # Nano Banana logo & multi-size .png / .ico files
 ├── core/                           # Shared Telugu Unicode, candidate engine & offline lexicon
-├── windows/                        # Windows app, candidate popup, PyInstaller spec, Inno Setup
+├── windows/                        # Windows app, Keyman (.kmn/.kps), MSKLC (.klc), PyInstaller, Inno Setup
 ├── linux/                          # Linux IBus engine, standalone pad, .deb & .tar.gz builders
 ├── docs/                           # Tanglish guide, Direct InScript keymap table, troubleshooting
 ├── tests/                          # Unit tests
@@ -122,9 +125,14 @@ Build Linux `.deb` and `.tar.gz` locally:
 ./linux/build_tarball.sh
 ```
 
-Build Windows `.exe` and `-Setup.exe` locally (on Windows with Python 3.10+ & Inno Setup 6):
+Build Windows `.exe`, Keyman `.kmp`, and `-Setup.exe` locally (on Windows with Python 3.10+, Node.js for `@keymanapp/kmc`, & Inno Setup 6):
 ```bat
 windows\build_windows_exe.bat
+```
+
+Install the native Windows Language Bar layout manually via Keyman for Windows:
+```bat
+windows\install_language_bar.bat
 ```
 
 ## License

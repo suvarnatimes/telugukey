@@ -41,12 +41,24 @@ Name: "startup"; Description: "Launch automatically when Windows starts"; GroupD
 Source: "..\dist\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\assets\icons\app.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\windows\keyman\build\telugukey.kmp"; DestDir: "{app}\language-bar"; Flags: ignoreversion
+Source: "..\windows\keyman\build\telugukey.kmx"; DestDir: "{app}\language-bar"; Flags: ignoreversion
+Source: "..\windows\msklc\telugu_inscript.klc"; DestDir: "{app}\language-bar"; Flags: ignoreversion
+Source: "install_language_bar.bat"; DestDir: "{app}\language-bar"; Flags: ignoreversion
+
+[Tasks]
+Name: "languagebar"; Description: "Register in Windows Language Bar via Keyman (if installed)"; GroupDescription: "Windows Language Bar Integration:"
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\app.ico"
+Name: "{group}\Windows Language Bar Setup"; Filename: "{app}\language-bar\install_language_bar.bat"; IconFilename: "{app}\app.ico"
 Name: "{group}\{cm:UninstallProgram,{#MyAppName}}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\app.ico"; Tasks: desktopicon
 Name: "{userstartup}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\app.ico"; Tasks: startup
 
 [Run]
+Filename: "{app}\language-bar\install_language_bar.bat"; Parameters: "/silent"; Tasks: languagebar; Flags: runhidden waituntilterminated
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+
+[UninstallRun]
+Filename: "{app}\language-bar\install_language_bar.bat"; Parameters: "/uninstall /silent"; Flags: runhidden waituntilterminated; RunOnceId: "UnregisterLanguageBar"

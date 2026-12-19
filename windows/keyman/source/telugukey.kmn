@@ -1,0 +1,285 @@
+c Telugu Dual Keyboard (Tanglish + Direct InScript + English Skip)
+c Generated from core/telugu_engine.py — https://github.com/suvarnatimes/telugukey
+store(&VERSION) '10.0'
+store(&NAME) 'Telugu Dual Keyboard'
+store(&COPYRIGHT) 'Copyright (c) 2026 suvarnatimes (MIT)'
+store(&KEYBOARDVERSION) '0.0.1'
+store(&TARGETS) 'windows'
+store(&BITMAP) 'telugukey.ico'
+
+c Active input mode: 'tanglish', 'inscript', or 'english'
+store(mode) 'tanglish'
+store(last_te_mode) 'tanglish'
+store(escape_mode) '0'
+
+c Telugu consonants (base codepoints)
+store(te_con) 'కఖగఘఙచఛజఝఞటఠడఢణతథదధనపఫబభమయరఱలళవశషసహ'
+
+c Vowels & matras following a bare consonant
+store(te_post_vowel) 'అఆఇఈఉఊఋౠఎఏఐఒఓఔకఖగఘఙచఛజఝఞటఠడఢణతథదధనపఫబభమయరఱలళవశషసహాిీుూృౄెేైొోౌ'
+
+c Single-key vowel -> matra mapping
+store(vow1_key)   'AiIuUReEoO'
+store(vow1_matra) 'ాిీుూృెేొో'
+
+c Pre-consonantal 'n' -> sunna before stops
+store(n_sunna_key) 'kKgGcCjJtTdD'
+store(n_sunna_tel) 'కఖగఘచఛజఝతథదధ'
+
+c Punctuation that auto-commits word-final 'm' -> sunna (ం)
+store(punct_key) '.,!?;:/()-' '"' "'"
+
+c Inline escape (\word) pass-through characters
+store(esc_pass) 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-.'
+
+begin Unicode > use(main)
+
+group(main) using keys
+  c Ctrl+Space cycles modes: Tanglish -> Direct InScript -> English Skip
+  if(mode = 'tanglish') + [CTRL K_SPACE] > set(mode = 'inscript') set(last_te_mode = 'inscript') set(escape_mode = '0')
+  if(mode = 'inscript') + [CTRL K_SPACE] > set(mode = 'english') set(escape_mode = '0')
+  if(mode = 'english')  + [CTRL K_SPACE] > set(mode = 'tanglish') set(last_te_mode = 'tanglish') set(escape_mode = '0')
+
+  c CapsLock tap toggles English Skip; Shift+CapsLock preserves system CapsLock
+  if(mode = 'english') if(last_te_mode = 'tanglish') + [K_CAPS] > set(mode = 'tanglish') set(escape_mode = '0')
+  if(mode = 'english') if(last_te_mode = 'inscript') + [K_CAPS] > set(mode = 'inscript') set(escape_mode = '0')
+  if(mode != 'english') + [K_CAPS] > set(mode = 'english') set(escape_mode = '0')
+
+  c Inline English escape (\word) active
+  if(escape_mode = '1') dk(esc_start) + '\' > '\' set(escape_mode = '0')
+  if(escape_mode = '1') dk(esc_start) + any(esc_pass) > index(esc_pass, 3)
+  if(escape_mode = '1') + any(esc_pass) > index(esc_pass, 2)
+  if(escape_mode = '1') + [K_SPACE] > ' ' set(escape_mode = '0')
+  if(escape_mode = '1') + [K_ENTER] > set(escape_mode = '0')
+  if(escape_mode = '1') + [K_TAB] > set(escape_mode = '0')
+  if(escape_mode = '1') + any(punct_key) > index(punct_key, 2) set(escape_mode = '0')
+
+  c Dispatch to active mode
+  nomatch > use(dispatch)
+
+group(dispatch)
+  if(mode = 'english')  > use(english_pass)
+  if(mode = 'inscript') > use(inscript)
+  if(mode = 'tanglish') > use(tanglish)
+
+group(english_pass) using keys
+  c Pass keys unmodified in English Skip mode
+
+group(inscript) using keys
+  + '1' > '౧'
+  + '2' > '౨'
+  + '3' > '౩'
+  + '4' > '౪'
+  + '5' > '౫'
+  + '6' > '౬'
+  + '7' > '౭'
+  + '8' > '౮'
+  + '9' > '౯'
+  + '0' > '౦'
+  + '#' > '్'
+  + '$' > '₹'
+  + '%' > 'జ్ఞ'
+  + '^' > 'త్ర'
+  + '&' > 'క్ష'
+  + '*' > 'శ్ర'
+  + '_' > 'ః'
+  + '=' > 'ృ'
+  + '+' > 'ఋ'
+  + 'q' > 'ౌ'
+  + 'Q' > 'ఔ'
+  + 'w' > 'ై'
+  + 'W' > 'ఐ'
+  + 'e' > 'ా'
+  + 'E' > 'ఆ'
+  + 'r' > 'ీ'
+  + 'R' > 'ఈ'
+  + 't' > 'ూ'
+  + 'T' > 'ఊ'
+  + 'y' > 'బ'
+  + 'Y' > 'భ'
+  + 'u' > 'హ'
+  + 'U' > 'ఙ'
+  + 'i' > 'గ'
+  + 'I' > 'ఘ'
+  + 'o' > 'ద'
+  + 'O' > 'ధ'
+  + 'p' > 'జ'
+  + 'P' > 'ఝ'
+  + 'a' > 'ో'
+  + 'A' > 'ఓ'
+  + 's' > 'ే'
+  + 'S' > 'ఏ'
+  + 'd' > '్'
+  + 'D' > 'అ'
+  + 'f' > 'ి'
+  + 'F' > 'ఇ'
+  + 'g' > 'ు'
+  + 'G' > 'ఉ'
+  + 'h' > 'ప'
+  + 'H' > 'ఫ'
+  + 'j' > 'ర'
+  + 'J' > 'ఱ'
+  + 'k' > 'క'
+  + 'K' > 'ఖ'
+  + 'l' > 'త'
+  + 'L' > 'థ'
+  + ';' > 'చ'
+  + ':' > 'ఛ'
+  + "'" > 'ట'
+  + '"' > 'ఠ'
+  + 'z' > 'ె'
+  + 'Z' > 'ఎ'
+  + 'x' > 'ం'
+  + 'X' > 'ఁ'
+  + 'c' > 'మ'
+  + 'C' > 'ణ'
+  + 'v' > 'న'
+  + 'V' > 'న'
+  + 'b' > 'వ'
+  + 'B' > 'వ'
+  + 'n' > 'ల'
+  + 'N' > 'ళ'
+  + 'm' > 'స'
+  + 'M' > 'శ'
+  + '<' > 'ష'
+  + '>' > '।'
+  + '[' > 'డ'
+  + '{' > 'ఢ'
+  + ']' > 'ఞ'
+  + '}' > 'ణ'
+
+group(tanglish) using keys
+  c Inline escape (\word)
+  + '\' > dk(esc_start) set(escape_mode = '1')
+
+  c Special modifiers (M = Anusvara, H = Visarga, @ = Chandrabindu)
+  + 'M' > 'ం'
+  + 'H' > 'ః'
+  + '@' > 'ఁ'
+
+  c Natural sunna (ం): pre-consonantal m/n and word-final m
+  any(te_post_vowel) 'మ్' + 'b' > index(te_post_vowel, 1) 'ంబ్'
+  any(te_post_vowel) 'మ్' + 'B' > index(te_post_vowel, 1) 'ంభ్'
+  any(te_post_vowel) 'మ్' + 'p' > index(te_post_vowel, 1) 'ంప్'
+  any(te_post_vowel) 'మ్' + 'P' > index(te_post_vowel, 1) 'ంఫ్'
+  any(te_post_vowel) 'మ్' + 'f' > index(te_post_vowel, 1) 'ంఫ్'
+  any(te_post_vowel) 'మ్' + any(n_sunna_key) > index(te_post_vowel, 1) 'ం' index(n_sunna_tel, 4) '్'
+  any(te_post_vowel) 'మ్' + 's' > index(te_post_vowel, 1) 'ంస్'
+  any(te_post_vowel) 'మ్' + 'S' > index(te_post_vowel, 1) 'ంశ్'
+  any(te_post_vowel) 'మ్' + 'h' > index(te_post_vowel, 1) 'ంహ్'
+  any(te_post_vowel) 'మ్' + [K_SPACE] > index(te_post_vowel, 1) 'ం '
+  any(te_post_vowel) 'మ్' + any(punct_key) > index(te_post_vowel, 1) 'ం' index(punct_key, 4)
+  any(te_post_vowel) 'న్' + any(n_sunna_key) > index(te_post_vowel, 1) 'ం' index(n_sunna_tel, 4) '్'
+
+  c Multi-character consonant upgrades & conjuncts
+  'క్' + 'h' > 'ఖ్'
+  'గ్' + 'h' > 'ఘ్'
+  'చ్' dk(c_raw) + 'h' > 'చ్'
+  'చ్' + 'h' > 'ఛ్'
+  'జ్' + 'h' > 'ఝ్'
+  'ట్' + 'h' > 'ఠ్'
+  'డ్' + 'h' > 'ఢ్'
+  'త్' + 'h' > 'థ్'
+  'ద్' + 'h' > 'ధ్'
+  'ప్' + 'h' > 'ఫ్'
+  'బ్' + 'h' > 'భ్'
+  'ర్' + 'r' > 'ఱ్'
+  'స్' + 'h' > 'శ్'
+  'శ్' + 'h' > 'ష్'
+  'క్' + 's' > 'క్స్'
+  'క్స్' + 'h' > 'క్ష్'
+  'త్' + 'r' > 'త్ర్'
+  'జ్' + 'n' > 'జ్న్'
+  'జ్న్' + 'y' > 'జ్ఞ్'
+  'గ్' + 'y' > 'జ్ఞ్'
+  'న్' + 'j' > 'ఞ్'
+  '~' + 'n' > 'ఙ్'
+
+  c Vowel / matra application on bare 'c' (strip c_raw deadkey first)
+  'చ్' dk(c_raw) + 'a' > 'చ'
+  'చ్' dk(c_raw) + any(vow1_key) > 'చ' index(vow1_matra, 4)
+
+  c Inherent 'a' and single-key matras on any consonant + virama
+  any(te_con) '్' + 'a' > index(te_con, 1)
+  any(te_con) '్' + any(vow1_key) > index(te_con, 1) index(vow1_matra, 3)
+
+  c Long vowel / diphthong chaining after a consonant
+  any(te_con) + 'a' > index(te_con, 1) 'ా'
+  any(te_con) + 'e' > index(te_con, 1) 'ే'
+  any(te_con) + 'i' > index(te_con, 1) 'ై'
+  any(te_con) + 'u' > index(te_con, 1) 'ౌ'
+  any(te_con) 'ి' + 'i' > index(te_con, 1) 'ీ'
+  any(te_con) 'ె' + 'e' > index(te_con, 1) 'ీ'
+  any(te_con) 'ె' + 'a' > index(te_con, 1) 'ే'
+  any(te_con) 'ె' + 'i' > index(te_con, 1) 'ై'
+  any(te_con) 'ు' + 'u' > index(te_con, 1) 'ూ'
+  any(te_con) 'ొ' + 'o' > index(te_con, 1) 'ూ'
+  any(te_con) 'ొ' + 'e' > index(te_con, 1) 'ో'
+  any(te_con) 'ొ' + 'a' > index(te_con, 1) 'ో'
+  any(te_con) 'ొ' + 'u' > index(te_con, 1) 'ౌ'
+  any(te_con) 'ృ' + 'u' > index(te_con, 1) 'ృ'
+  any(te_con) 'ృ' + 'U' > index(te_con, 1) 'ౄ'
+
+  c Base consonants (emit with virama so conjuncts form automatically)
+  + 'k' > 'క్'
+  + 'K' > 'ఖ్'
+  + 'q' > 'క్'
+  + 'g' > 'గ్'
+  + 'G' > 'ఘ్'
+  + 'c' > 'చ్' dk(c_raw)
+  + 'C' > 'ఛ్'
+  + 'j' > 'జ్'
+  + 'J' > 'ఝ్'
+  + 'z' > 'జ్'
+  + 'T' > 'ట్'
+  + 'D' > 'డ్'
+  + 'N' > 'ణ్'
+  + 't' > 'త్'
+  + 'd' > 'ద్'
+  + 'n' > 'న్'
+  + 'p' > 'ప్'
+  + 'P' > 'ఫ్'
+  + 'f' > 'ఫ్'
+  + 'b' > 'బ్'
+  + 'B' > 'భ్'
+  + 'm' > 'మ్'
+  + 'y' > 'య్'
+  + 'r' > 'ర్'
+  + 'l' > 'ల్'
+  + 'L' > 'ళ్'
+  + 'v' > 'వ్'
+  + 'w' > 'వ్'
+  + 's' > 'స్'
+  + 'S' > 'శ్'
+  + 'h' > 'హ్'
+  + 'x' > 'క్ష్'
+
+  c Standalone vowel chaining
+  'అ' + 'a' > 'ఆ'
+  'ఇ' + 'i' > 'ఈ'
+  'ఎ' + 'e' > 'ఈ'
+  'ఉ' + 'u' > 'ఊ'
+  'ఒ' + 'o' > 'ఊ'
+  'ఋ' + 'u' > 'ఋ'
+  'ఋ' + 'U' > 'ౠ'
+  'అ' + 'e' > 'ఏ'
+  'ఎ' + 'a' > 'ఏ'
+  'అ' + 'i' > 'ఐ'
+  'ఎ' + 'i' > 'ఐ'
+  'ఒ' + 'e' > 'ఓ'
+  'ఒ' + 'a' > 'ఓ'
+  'అ' + 'u' > 'ఔ'
+  'ఒ' + 'u' > 'ఔ'
+
+  c Standalone vowels
+  + 'a' > 'అ'
+  + 'A' > 'ఆ'
+  + 'i' > 'ఇ'
+  + 'I' > 'ఈ'
+  + 'u' > 'ఉ'
+  + 'U' > 'ఊ'
+  + 'R' > 'ఋ'
+  + 'e' > 'ఎ'
+  + 'E' > 'ఏ'
+  + 'o' > 'ఒ'
+  + 'O' > 'ఓ'
