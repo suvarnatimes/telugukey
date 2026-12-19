@@ -55,14 +55,16 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilen
 Name: "{userstartup}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\app.ico"; Tasks: startup
 
 [Run]
-Filename: "{syswow64}\regsvr32.exe"; Parameters: "/s ""{app}\tsf\TeluguKeyTSF32.dll"""; Tasks: tsf; Flags: runhidden waituntilterminated
+Filename: "{syswow64}\regsvr32.exe"; Parameters: "/s ""{app}\tsf\TeluguKeyTSF32.dll"""; Tasks: tsf; Flags: runhidden waituntilterminated; Check: IsWin64
+Filename: "{sys}\regsvr32.exe"; Parameters: "/s ""{app}\tsf\TeluguKeyTSF32.dll"""; Tasks: tsf; Flags: runhidden waituntilterminated; Check: not IsWin64
 Filename: "{sys}\regsvr32.exe"; Parameters: "/s ""{app}\tsf\TeluguKeyTSF64.dll"""; Tasks: tsf; Flags: runhidden waituntilterminated; Check: IsWin64
 Filename: "rundll32.exe"; Parameters: """{app}\tsf\TeluguKeyTSF64.dll"",EnableProfile"; Tasks: tsf; Flags: runasoriginaluser runhidden waituntilterminated; Check: IsWin64
 Filename: "rundll32.exe"; Parameters: """{app}\tsf\TeluguKeyTSF32.dll"",EnableProfile"; Tasks: tsf; Flags: runasoriginaluser runhidden waituntilterminated; Check: not IsWin64
 Filename: "{app}\{#MyAppExeName}"; Description: "Launch optional Floating HUD"; Flags: nowait postinstall skipifsilent unchecked
 
 [UninstallRun]
-Filename: "rundll32.exe"; Parameters: """{app}\tsf\TeluguKeyTSF64.dll"",DisableProfile"; Flags: runasoriginaluser runhidden waituntilterminated; Check: IsWin64; RunOnceId: "DisableTSFProfile64"
-Filename: "rundll32.exe"; Parameters: """{app}\tsf\TeluguKeyTSF32.dll"",DisableProfile"; Flags: runasoriginaluser runhidden waituntilterminated; Check: not IsWin64; RunOnceId: "DisableTSFProfile32"
+Filename: "rundll32.exe"; Parameters: """{app}\tsf\TeluguKeyTSF64.dll"",DisableProfile"; Flags: runhidden waituntilterminated; Check: IsWin64; RunOnceId: "DisableTSFProfile64"
+Filename: "rundll32.exe"; Parameters: """{app}\tsf\TeluguKeyTSF32.dll"",DisableProfile"; Flags: runhidden waituntilterminated; Check: not IsWin64; RunOnceId: "DisableTSFProfile32"
 Filename: "{sys}\regsvr32.exe"; Parameters: "/u /s ""{app}\tsf\TeluguKeyTSF64.dll"""; Flags: runhidden waituntilterminated; Check: IsWin64; RunOnceId: "UnregTSF64"
-Filename: "{syswow64}\regsvr32.exe"; Parameters: "/u /s ""{app}\tsf\TeluguKeyTSF32.dll"""; Flags: runhidden waituntilterminated; RunOnceId: "UnregTSF32"
+Filename: "{syswow64}\regsvr32.exe"; Parameters: "/u /s ""{app}\tsf\TeluguKeyTSF32.dll"""; Flags: runhidden waituntilterminated; Check: IsWin64; RunOnceId: "UnregTSF32"
+Filename: "{sys}\regsvr32.exe"; Parameters: "/u /s ""{app}\tsf\TeluguKeyTSF32.dll"""; Flags: runhidden waituntilterminated; Check: not IsWin64; RunOnceId: "UnregTSF32Single"
