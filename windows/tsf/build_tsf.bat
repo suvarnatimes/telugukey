@@ -11,14 +11,23 @@ if not exist "windows\tsf\build" mkdir "windows\tsf\build"
 
 set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
 set "VCVARS="
-if exist "%VSWHERE%" (
-    for /f "usebackq delims=" %%I in (`"%VSWHERE%" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do (
-        if exist "%%I\VC\Auxiliary\Build\vcvarsall.bat" set "VCVARS=%%I\VC\Auxiliary\Build\vcvarsall.bat"
-    )
+if not exist "%VSWHERE%" goto :check_fallback_vs
+for /f "usebackq delims=" %%I in (`"%VSWHERE%" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do (
+    if exist "%%I\VC\Auxiliary\Build\vcvarsall.bat" set "VCVARS=%%I\VC\Auxiliary\Build\vcvarsall.bat"
 )
 
+:check_fallback_vs
+set "PF86=%ProgramFiles(x86)%"
+if defined VCVARS goto :vs_ready
+if exist "%ProgramFiles%\Microsoft Visual Studio\2026\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" set "VCVARS=%ProgramFiles%\Microsoft Visual Studio\2026\Enterprise\VC\Auxiliary\Build\vcvarsall.bat"
+if not defined VCVARS if exist "%ProgramFiles%\Microsoft Visual Studio\2026\Community\VC\Auxiliary\Build\vcvarsall.bat" set "VCVARS=%ProgramFiles%\Microsoft Visual Studio\2026\Community\VC\Auxiliary\Build\vcvarsall.bat"
+if not defined VCVARS if exist "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" set "VCVARS=%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat"
+if not defined VCVARS if exist "%ProgramFiles%\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvarsall.bat" set "VCVARS=%ProgramFiles%\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvarsall.bat"
+if not defined VCVARS if exist "%PF86%\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvarsall.bat" set "VCVARS=%PF86%\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvarsall.bat"
+:vs_ready
+
 if not defined VCVARS (
-    echo ERROR: Visual Studio C++ Build Tools (vcvarsall.bat) not found.
+    echo ERROR: Visual Studio C++ Build Tools vcvarsall.bat not found.
     exit /b 1
 )
 
@@ -43,7 +52,7 @@ rc /nologo /fo "windows\tsf\build\res_%ARCH%.res" windows\tsf\resource.rc
 if errorlevel 1 exit /b 1
 
 cl /nologo /std:c++17 /O2 /EHsc /MT /W3 /LD ^
-   /Fo"windows\tsf\build\obj_%ARCH%\\" ^
+   /Fo"windows\tsf\build\obj_%ARCH%/" ^
    /Fe"windows\tsf\build\%OUTDLL%" ^
    windows\tsf\telugu_core.cpp ^
    windows\tsf\candidate_window.cpp ^
