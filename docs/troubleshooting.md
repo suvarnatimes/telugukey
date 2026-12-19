@@ -12,10 +12,11 @@ Unsigned open-source executables may trigger SmartScreen on first launch. Click 
 - Tap **`CapsLock`** alone to quickly toggle between your active Telugu mode and **English Skip**.
 - Press **`Shift + CapsLock`** to toggle standard system CapsLock uppercase.
 
-### Windows Language Bar integration (`telugukey.kmp` / `telugu_inscript.klc`)
-- During installation, `TeluguDualKeyboard-Setup.exe` copies `telugukey.kmp`, `telugukey.kmx`, `telugu_inscript.klc`, and `install_language_bar.bat` into `{app}\language-bar\`, and automatically registers `telugukey.kmp` if Keyman for Windows (`kmshell.exe`) is present.
-- If you install [Keyman for Windows](https://keyman.com/windows/) later, run **Windows Language Bar Setup** from the Start Menu (or `windows\install_language_bar.bat`) to add **Telugu Dual Keyboard** to `Win+Space` / the taskbar Language Bar.
-- When a native Windows Telugu (`te-IN`) layout is selected in the Language Bar, `TeluguDualKeyboard.exe` shows `Language Bar (TE)` in its HUD and yields keystroke interception automatically to avoid double-conversion.
+### Windows Language Bar integration (Native TSF IME — no Keyman required)
+- **`TeluguDualKeyboard-Setup.exe`** installs and registers `TeluguKeyTSF64.dll` and `TeluguKeyTSF32.dll` directly with Windows Text Services Framework (TSF) and calls `EnableProfile` for Telugu (`0x044A`).
+- Press **`Win + Space`** (or click `ENG` on your taskbar) to switch to **Telugu Dual Keyboard**. Inside the Language Bar IME, **`Ctrl + Space`** cycles `Tanglish -> Direct InScript -> English Skip` and **`CapsLock`** toggles `English Skip`.
+- If you switched Windows user accounts and don't see it under `Win + Space`, run **Start Menu → Telugu Dual Keyboard → Enable Windows Language Bar Input**.
+- When the native Windows Telugu (`te-IN`) TSF IME is active, the optional `TeluguDualKeyboard.exe` Floating HUD displays `Language Bar (TE)` and yields keystroke interception automatically to avoid double-conversion.
 
 ---
 

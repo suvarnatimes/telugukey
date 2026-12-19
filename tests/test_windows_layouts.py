@@ -1,6 +1,9 @@
 import ast
 import codecs
+import shutil
+import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -10,6 +13,7 @@ if str(ROOT) not in sys.path:
 
 from core.telugu_engine import INSCRIPT_MAP
 from windows.keyman.generate_layouts import build_klc, build_kmn, build_kps, main as generate_main
+from windows.tsf.generate_tsf_dict import main as generate_tsf_dict_main
 
 
 class TestWindowsLanguageBarLayouts(unittest.TestCase):
@@ -50,6 +54,37 @@ class TestWindowsLanguageBarLayouts(unittest.TestCase):
         self.assertIn("TELUGU_LANGID = 0x044A", src)
         self.assertIn("def is_native_telugu_layout_active", src)
         self.assertIn("GetKeyboardLayout", src)
+
+    def test_tsf_cpp_core_and_dictionary_parity(self) -> None:
+        generate_tsf_dict_main()
+        dict_path = ROOT / "windows" / "tsf" / "telugu_tsf_dict.tsv"
+        self.assertTrue(dict_path.exists())
+        self.assertGreater(dict_path.stat().st_size, 1_000_000)
+
+        tsf_cpp = (ROOT / "windows" / "tsf" / "tsf_ime.cpp").read_text(encoding="utf-8")
+        self.assertIn("ITfTextInputProcessorEx", tsf_cpp)
+        self.assertIn("InstallLayoutOrTip", tsf_cpp)
+        self.assertIn("0x044A", tsf_cpp)
+
+        if shutil.which("g++"):
+            with tempfile.TemporaryDirectory() as tmpdir:
+                exe = Path(tmpdir) / "test_telugu_core"
+                subprocess.run(
+                    [
+                        "g++",
+                        "-std=c++17",
+                        "-O2",
+                        "-Wall",
+                        "-Wextra",
+                        "-Werror",
+                        str(ROOT / "windows" / "tsf" / "telugu_core.cpp"),
+                        str(ROOT / "windows" / "tsf" / "test_core.cpp"),
+                        "-o",
+                        str(exe),
+                    ],
+                    check=True,
+                )
+                subprocess.run([str(exe), str(dict_path)], check=True)
 
 
 if __name__ == "__main__":

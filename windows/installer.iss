@@ -27,38 +27,42 @@ UninstallDisplayIcon={app}\{#MyAppExeName}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
-PrivilegesRequired=lowest
-PrivilegesRequiredOverridesAllowed=dialog
+ArchitecturesInstallIn64BitMode=x64
+PrivilegesRequired=admin
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
-Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
-Name: "startup"; Description: "Launch automatically when Windows starts"; GroupDescription: "Startup:"
+Name: "tsf"; Description: "Install native Windows Language Bar IME (Win+Space, no Keyman needed)"; GroupDescription: "Windows Language Bar Integration:"
+Name: "desktopicon"; Description: "Create Desktop shortcut for optional Floating HUD"; GroupDescription: "Additional icons:"; Flags: unchecked
+Name: "startup"; Description: "Auto-start optional Floating HUD at Windows login"; GroupDescription: "Additional icons:"; Flags: unchecked
 
 [Files]
 Source: "..\dist\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\assets\icons\app.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\windows\keyman\build\telugukey.kmp"; DestDir: "{app}\language-bar"; Flags: ignoreversion
-Source: "..\windows\keyman\build\telugukey.kmx"; DestDir: "{app}\language-bar"; Flags: ignoreversion
+Source: "..\windows\tsf\build\TeluguKeyTSF64.dll"; DestDir: "{app}\tsf"; Flags: ignoreversion restartreplace
+Source: "..\windows\tsf\build\TeluguKeyTSF32.dll"; DestDir: "{app}\tsf"; Flags: ignoreversion restartreplace
+Source: "..\windows\tsf\telugu_tsf_dict.tsv"; DestDir: "{app}\tsf"; Flags: ignoreversion
 Source: "..\windows\msklc\telugu_inscript.klc"; DestDir: "{app}\language-bar"; Flags: ignoreversion
-Source: "install_language_bar.bat"; DestDir: "{app}\language-bar"; Flags: ignoreversion
-
-[Tasks]
-Name: "languagebar"; Description: "Register in Windows Language Bar via Keyman (if installed)"; GroupDescription: "Windows Language Bar Integration:"
 
 [Icons]
-Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\app.ico"
-Name: "{group}\Windows Language Bar Setup"; Filename: "{app}\language-bar\install_language_bar.bat"; IconFilename: "{app}\app.ico"
+Name: "{group}\Enable Windows Language Bar Input"; Filename: "rundll32.exe"; Parameters: """{app}\tsf\TeluguKeyTSF64.dll"",EnableProfile"; IconFilename: "{app}\app.ico"
+Name: "{group}\{#MyAppName} (Floating HUD)"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\app.ico"
 Name: "{group}\{cm:UninstallProgram,{#MyAppName}}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\app.ico"; Tasks: desktopicon
 Name: "{userstartup}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\app.ico"; Tasks: startup
 
 [Run]
-Filename: "{app}\language-bar\install_language_bar.bat"; Parameters: "/silent"; Tasks: languagebar; Flags: runhidden waituntilterminated
-Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+Filename: "{syswow64}\regsvr32.exe"; Parameters: "/s ""{app}\tsf\TeluguKeyTSF32.dll"""; Tasks: tsf; Flags: runhidden waituntilterminated
+Filename: "{sys}\regsvr32.exe"; Parameters: "/s ""{app}\tsf\TeluguKeyTSF64.dll"""; Tasks: tsf; Flags: runhidden waituntilterminated; Check: IsWin64
+Filename: "rundll32.exe"; Parameters: """{app}\tsf\TeluguKeyTSF64.dll"",EnableProfile"; Tasks: tsf; Flags: runasoriginaluser runhidden waituntilterminated; Check: IsWin64
+Filename: "rundll32.exe"; Parameters: """{app}\tsf\TeluguKeyTSF32.dll"",EnableProfile"; Tasks: tsf; Flags: runasoriginaluser runhidden waituntilterminated; Check: not IsWin64
+Filename: "{app}\{#MyAppExeName}"; Description: "Launch optional Floating HUD"; Flags: nowait postinstall skipifsilent unchecked
 
 [UninstallRun]
-Filename: "{app}\language-bar\install_language_bar.bat"; Parameters: "/uninstall /silent"; Flags: runhidden waituntilterminated; RunOnceId: "UnregisterLanguageBar"
+Filename: "rundll32.exe"; Parameters: """{app}\tsf\TeluguKeyTSF64.dll"",DisableProfile"; Flags: runasoriginaluser runhidden waituntilterminated; Check: IsWin64; RunOnceId: "DisableTSFProfile64"
+Filename: "rundll32.exe"; Parameters: """{app}\tsf\TeluguKeyTSF32.dll"",DisableProfile"; Flags: runasoriginaluser runhidden waituntilterminated; Check: not IsWin64; RunOnceId: "DisableTSFProfile32"
+Filename: "{sys}\regsvr32.exe"; Parameters: "/u /s ""{app}\tsf\TeluguKeyTSF64.dll"""; Flags: runhidden waituntilterminated; Check: IsWin64; RunOnceId: "UnregTSF64"
+Filename: "{syswow64}\regsvr32.exe"; Parameters: "/u /s ""{app}\tsf\TeluguKeyTSF32.dll"""; Flags: runhidden waituntilterminated; RunOnceId: "UnregTSF32"

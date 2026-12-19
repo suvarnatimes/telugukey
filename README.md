@@ -44,7 +44,7 @@
 - **Zero Bloat, 100% Offline**
   - Powered by a single shared Python Telugu Unicode engine ([`core/telugu_engine.py`](core/telugu_engine.py)) + bundled offline lexicon ([`core/telugu_words.json`](core/telugu_words.json)).
 - **Native OS Integration (Windows Language Bar & Linux IBus)**
-  - **Windows:** Choose between the floating `TeluguDualKeyboard.exe` HUD (with live Candidate Window) or native **Windows Language Bar** integration via the bundled Keyman package (`telugukey.kmp`) and MSKLC layout (`telugu_inscript.klc`). Switching to a native Windows `te-IN` layout via `Win+Space` automatically puts the background hook in standby so keystrokes are never double-converted.
+  - **Windows:** Installs a native **Windows Text Services Framework (TSF) IME** (`TeluguKeyTSF64.dll` / `TeluguKeyTSF32.dll`, **zero Keyman required**) that appears directly inside the Windows Language Bar (`Win + Space`) and **Settings → Time & Language → Typing** under Telugu (`te-IN`). Includes live dotted pre-edit composition, floating Candidate Window with 65k+ Telugu words, and `Ctrl+Space` / `CapsLock` mode switching. An optional standalone `TeluguDualKeyboard.exe` Floating HUD is also included and automatically steps aside when the native Language Bar layout is active.
   - **Linux:** Native IBus input method (`Ctrl+Space` / `CapsLock` + X11/Wayland candidate lookup) plus Standalone Pad.
 
 ---
@@ -55,7 +55,7 @@ Grab the ready-to-install packages from the [**GitHub Releases**](https://github
 
 | Platform | Package | Notes |
 | :--- | :--- | :--- |
-| **Windows 10 / 11 (Installer)** | `TeluguDualKeyboard-Setup.exe` | Start Menu & Desktop shortcuts, optional Run at Startup, clean uninstaller |
+| **Windows 10 / 11 (Installer)** | `TeluguDualKeyboard-Setup.exe` | Native **Windows Language Bar TSF IME** (`Win+Space`, no Keyman needed) + optional Floating HUD |
 | **Windows 10 / 11 (Portable)** | `TeluguDualKeyboard.exe` | Standalone executable, no installation required |
 | **Ubuntu / Debian / Mint** | `telugu-dual-keyboard_0.0.1_all.deb` | Installs both native **IBus Engine** and **Standalone Desktop Pad** |
 | **Fedora / Arch / Other Linux** | `TeluguDualKeyboard-Linux.tar.gz` | Universal archive with install & uninstall scripts |
@@ -65,8 +65,10 @@ Grab the ready-to-install packages from the [**GitHub Releases**](https://github
 ## Installation & Upgrading
 
 ### Windows (10 / 11)
-- **Installer (Install or Upgrade):** Download and run **`TeluguDualKeyboard-Setup.exe`** from [Releases](https://github.com/suvarnatimes/telugukey/releases/latest). Close any running HUD bar first (or let the installer overwrite cleanly).
-- **Portable:** Download **`TeluguDualKeyboard.exe`** and double-click to launch the floating HUD (`తె` / `అ` / `EN`) and Candidate Window.
+- **Installer (Recommended — Native Language Bar):** Download and run **`TeluguDualKeyboard-Setup.exe`** from [Releases](https://github.com/suvarnatimes/telugukey/releases/latest).
+  - Setup registers our native Windows Text Services Framework (TSF) IME (`TeluguKeyTSF64.dll` / `TeluguKeyTSF32.dll`) directly into **Windows Settings** and the **Taskbar Language Bar (`ENG` / `తె`)** — **no Keyman installation required**.
+  - Press **`Win + Space`** to switch between English and **Telugu Dual Keyboard**, then use **`Ctrl + Space`** to cycle **Tanglish → Direct InScript → English Skip** or **`CapsLock`** to toggle skip.
+- **Portable (No Install / No Admin):** Download **`TeluguDualKeyboard.exe`** and double-click to launch the floating HUD (`తె` / `అ` / `EN`) and Candidate Window.
 - **From Source (Python 3.10+):**
   ```bat
   windows\install_windows.bat

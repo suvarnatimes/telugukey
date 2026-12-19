@@ -44,6 +44,9 @@ jobs:
           New-Item -ItemType Directory -Force -Path windows\keyman\build | Out-Null
           npx --yes @keymanapp/kmc build windows\keyman\source\telugukey.kmn --out-file windows\keyman\build\telugukey.kmx
           npx --yes @keymanapp/kmc build windows\keyman\source\telugukey.kps --out-file windows\keyman\build\telugukey.kmp
+      - name: Build Native Windows TSF IME DLLs (x64 & x86)
+        shell: cmd
+        run: call windows\tsf\build_tsf.bat
       - name: Install PyInstaller
         run: python -m pip install --upgrade pyinstaller
       - name: Build TeluguDualKeyboard.exe
