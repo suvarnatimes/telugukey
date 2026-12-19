@@ -51,7 +51,7 @@ if errorlevel 1 exit /b 1
 rc /nologo /fo "windows\tsf\build\res_%ARCH%.res" windows\tsf\resource.rc
 if errorlevel 1 exit /b 1
 
-cl /nologo /std:c++17 /O2 /EHsc /MT /W3 /LD ^
+cl /nologo /std:c++17 /O2 /EHsc /MT /W3 /DUNICODE /D_UNICODE /LD ^
    /Fo"windows\tsf\build\obj_%ARCH%/" ^
    /Fe"windows\tsf\build\%OUTDLL%" ^
    windows\tsf\telugu_core.cpp ^
