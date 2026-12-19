@@ -98,10 +98,11 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
+          fail_on_unmatched_files: true
           files: |
-            artifacts/TeluguDualKeyboard-Setup.exe
-            artifacts/TeluguDualKeyboard.exe
-            artifacts/telugukey.kmp
-            artifacts/telugu_inscript.klc
-            artifacts/telugu-dual-keyboard_0.0.1_all.deb
-            artifacts/TeluguDualKeyboard-Linux.tar.gz
+            artifacts/**/TeluguDualKeyboard-Setup.exe
+            artifacts/**/TeluguDualKeyboard.exe
+            artifacts/**/telugukey.kmp
+            artifacts/**/telugu_inscript.klc
+            artifacts/**/telugu-dual-keyboard_0.0.1_all.deb
+            artifacts/**/TeluguDualKeyboard-Linux.tar.gz
