@@ -6,7 +6,8 @@ if [ "${EUID:-$(id -u)}" -ne 0 ]; then
   exit 1
 fi
 
-rm -rf /usr/local/share/ibus-telugu-dual
+rm -rf /usr/local/share/ibus-telugu-dual /usr/share/ibus-telugu-dual
+rm -rf /usr/local/share/ibus-telugukey /usr/share/ibus-telugukey
 rm -f /usr/share/ibus/component/telugu_dual.xml
 rm -f /usr/local/share/icons/hicolor/*/apps/telugu-dual-keyboard.png
 

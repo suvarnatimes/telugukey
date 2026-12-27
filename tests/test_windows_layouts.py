@@ -19,7 +19,7 @@ from windows.tsf.generate_tsf_dict import main as generate_tsf_dict_main
 class TestWindowsLanguageBarLayouts(unittest.TestCase):
     def test_kmn_contains_all_modes_and_inscript_mappings(self) -> None:
         kmn = build_kmn()
-        self.assertIn("store(&KEYBOARDVERSION) '0.0.1'", kmn)
+        self.assertIn("store(&KEYBOARDVERSION) '2.0.0'", kmn)
         self.assertIn("[CTRL K_SPACE]", kmn)
         self.assertIn("[K_CAPS]", kmn)
         self.assertIn("group(tanglish)", kmn)

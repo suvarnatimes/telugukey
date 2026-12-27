@@ -8,6 +8,15 @@ Windows UIPI (User Interface Privilege Isolation) prevents non-elevated `WH_KEYB
 ### Windows SmartScreen "Windows protected your PC"
 Unsigned open-source executables may trigger SmartScreen on first launch. Click **More info** -> **Run anyway**, or build locally from source using `windows\build_windows_exe.bat`.
 
+### Adobe Photoshop / Illustrator dropping *vattulu* or conjuncts
+1. In Photoshop, enable **Edit → Preferences → Type → World-Ready Layout**.
+2. Keep TeluguKey in **PS: Auto** mode (default) or press **`Ctrl + Alt + P`** to force **PS: Paste** (Clipboard Fallback Mode). TeluguKey automatically backs up your clipboard (`CF_UNICODETEXT`), pastes the complete shaped Telugu word via `Ctrl+V`, and restores your original clipboard.
+
+### Offline Telugu Voice Typing (`F9` / `Ctrl + Alt + V`)
+- On first click/press of **`F9`**, TeluguKey downloads the quantized `ggml-small-q5_1.bin` model (~190 MB) into your user data folder (`%LOCALAPPDATA%\TeluguKey\models` on Windows, `~/.local/share/telugukey/models` on Linux) so the core installer stays tiny.
+- On **Linux**, install `whisper-cli` (from `whisper.cpp`) on `PATH` or place it in `~/.local/share/telugukey/bin/`. Audio capture works via `sounddevice`, `PyAudio`, `arecord`, `pw-record`, `parecord`, or `ffmpeg`.
+- On **Windows**, audio capture uses built-in `winmm.dll` (no extra packages needed), and `whisper.cpp` is downloaded on demand.
+
 ### Uppercase / CapsLock behavior
 - Tap **`CapsLock`** alone to quickly toggle between your active Telugu mode and **English Skip**.
 - Press **`Shift + CapsLock`** to toggle standard system CapsLock uppercase.

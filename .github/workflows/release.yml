@@ -1,4 +1,4 @@
-name: Build & Publish Telugu Dual Keyboard
+name: Build & Publish TeluguKey
 
 on:
   push:
@@ -17,23 +17,36 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Run core engine unit tests
+      - name: Resolve release version
+        id: ver
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            echo "version=${GITHUB_REF#refs/tags/v}" >> "$GITHUB_OUTPUT"
+          else
+            VER=$(python3 -c "import sys; sys.path.insert(0, '.'); from core import __version__; print(__version__)")
+            echo "version=${VER}" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Run core engine & layout unit tests
         run: python -m unittest discover -s tests -v
 
   build-windows:
     needs: test
     runs-on: windows-latest
+    env:
+      APP_VERSION: ${{ needs.test.outputs.version }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Run core engine unit tests on Windows
+      - name: Run unit tests on Windows
         run: python -m unittest discover -s tests -v
       - uses: actions/setup-node@v4
         with:
@@ -49,49 +62,53 @@ jobs:
         run: call windows\tsf\build_tsf.bat
       - name: Install PyInstaller
         run: python -m pip install --upgrade pyinstaller
-      - name: Build TeluguDualKeyboard.exe
+      - name: Build standalone TeluguDualKeyboard.exe
         run: pyinstaller --noconfirm windows/TeluguDualKeyboard.spec
       - name: Build Windows Installer with Inno Setup
         shell: cmd
         run: |
           if exist "%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe" (
-            "%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe" windows\installer.iss
+            "%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe" /DMyAppVersion=%APP_VERSION% windows\installer.iss
           ) else (
             choco install innosetup -y --no-progress
-            "%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe" windows\installer.iss
+            "%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe" /DMyAppVersion=%APP_VERSION% windows\installer.iss
           )
       - uses: actions/upload-artifact@v4
         with:
           name: windows-binaries
           path: |
+            dist/TeluguKey-Setup-v*.exe
             dist/TeluguDualKeyboard.exe
-            dist/TeluguDualKeyboard-Setup.exe
             windows/keyman/build/telugukey.kmp
             windows/msklc/telugu_inscript.klc
 
   build-linux:
     needs: test
     runs-on: ubuntu-latest
+    env:
+      APP_VERSION: ${{ needs.test.outputs.version }}
     steps:
       - uses: actions/checkout@v4
       - name: Build Debian package and Universal Linux tarball
         run: |
           chmod +x linux/*.sh linux/ibus-telugu-dual/*.sh
-          ./linux/build_deb.sh
+          ./linux/build_deb.sh "${APP_VERSION}"
           ./linux/build_tarball.sh
       - name: Verify Debian package metadata
-        run: dpkg-deb --info dist/telugu-dual-keyboard_0.0.1_all.deb
+        run: dpkg-deb --info "dist/telugu-dual-keyboard_${APP_VERSION}_all.deb"
       - uses: actions/upload-artifact@v4
         with:
           name: linux-packages
           path: |
-            dist/telugu-dual-keyboard_0.0.1_all.deb
+            dist/telugu-dual-keyboard_*_all.deb
             dist/TeluguDualKeyboard-Linux.tar.gz
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build-windows, build-linux]
+    needs: [test, build-windows, build-linux]
     runs-on: ubuntu-latest
+    env:
+      APP_VERSION: ${{ needs.test.outputs.version }}
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -102,10 +119,24 @@ jobs:
         with:
           generate_release_notes: true
           fail_on_unmatched_files: true
+          body: |
+            ## TeluguKey v${{ env.APP_VERSION }} Highlights
+
+            - **Adobe Photoshop / Legacy App Clipboard Fallback (`Ctrl+Alt+P`)**: Auto-detects Photoshop, Illustrator, After Effects, InDesign, Premiere, GIMP, and CorelDRAW. Composes Tanglish cleanly inside the popup and pastes complete shaped Telugu Unicode words via `CF_UNICODETEXT` -> `Ctrl+V` -> clipboard restore so *vattulu* and *guninthalu* never drop.
+            - **Offline Telugu Voice Typing (`F9` / `Ctrl+Alt+V`)**: Local `whisper.cpp` integration locked to Telugu (`-l te`) with on-demand quantized model download (`ggml-small-q5_1.bin` default — never bloats the installer) and a floating recording indicator.
+            - **O(L) Trie Candidate Engine**: Fast ranked `PrefixTrie` lookup across the curated Tanglish dictionary and 64,500+ Telugu corpus lexicon, double-consonant disambiguation (`tt` -> `త్త`/`ట్ట`), optional `indic-transliteration` (ITRANS/HK) adapter, and raw English always listed last.
+            - **Windows System Tray & Startup**: Native Win32 notification area icon (`Shell_NotifyIconW`) with mode toggles, Photoshop output selector, voice trigger, and optional `Run on Windows Startup` toggle.
+            - **Native Windows TSF IME + Linux IBus**: Continued support for native `Win+Space` Windows Language Bar TSF DLLs and Linux IBus (`Ctrl+Space` mode cycle, `CapsLock` English skip, clean focus release, voice typing).
+
+            ### Assets
+            - `TeluguKey-Setup-v${{ env.APP_VERSION }}.exe` — Windows 10/11 Installer (Tray + Photoshop Paste + Voice + TSF Language Bar)
+            - `TeluguDualKeyboard.exe` — Windows Portable Executable
+            - `telugu-dual-keyboard_${{ env.APP_VERSION }}_all.deb` — Ubuntu / Debian / Linux Mint Package (IBus + Standalone Pad)
+            - `TeluguDualKeyboard-Linux.tar.gz` — Universal Linux Archive (`install.sh`)
           files: |
-            artifacts/**/TeluguDualKeyboard-Setup.exe
+            artifacts/**/TeluguKey-Setup-v*.exe
             artifacts/**/TeluguDualKeyboard.exe
             artifacts/**/telugukey.kmp
             artifacts/**/telugu_inscript.klc
-            artifacts/**/telugu-dual-keyboard_0.0.1_all.deb
+            artifacts/**/telugu-dual-keyboard_*_all.deb
             artifacts/**/TeluguDualKeyboard-Linux.tar.gz

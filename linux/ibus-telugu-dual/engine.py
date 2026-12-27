@@ -34,6 +34,8 @@ from gi.repository import GLib, IBus  # noqa: E402
 for candidate in (
     Path(__file__).resolve().parent,
     Path(__file__).resolve().parent.parent.parent,
+    Path("/usr/share/ibus-telugukey"),
+    Path("/usr/local/share/ibus-telugukey"),
     Path("/usr/share/ibus-telugu-dual"),
     Path("/usr/local/share/ibus-telugu-dual"),
 ):
@@ -41,7 +43,9 @@ for candidate in (
         sys.path.insert(0, str(candidate))
         break
 
+from core import __version__  # noqa: E402
 from core.telugu_engine import InputMode, TeluguKeyboardEngine  # noqa: E402
+from core.voice_typing import VoiceState, VoiceTypingController  # noqa: E402
 
 
 def _find_icon() -> str:
@@ -193,6 +197,54 @@ class GtkCandidatePopup:
         self.win.hide()
 
 
+class GtkVoiceOverlay:
+    """Minimal non-focus-stealing floating indicator for offline Telugu voice typing."""
+
+    def __init__(self) -> None:
+        self.win = Gtk.Window(type=Gtk.WindowType.POPUP)
+        self.win.set_decorated(False)
+        self.win.set_skip_taskbar_hint(True)
+        self.win.set_skip_pager_hint(True)
+        self.win.set_keep_above(True)
+        self.win.set_accept_focus(False)
+        self.win.get_style_context().add_class("tgk-popup")
+
+        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        box.get_style_context().add_class("tgk-top")
+        self.win.add(box)
+
+        self.dot = Gtk.Label(label="●")
+        self.lbl = Gtk.Label(label="")
+        self.lbl.get_style_context().add_class("tgk-raw")
+        box.pack_start(self.dot, False, False, 0)
+        box.pack_start(self.lbl, False, False, 0)
+
+    def show(self, state: VoiceState, message: str) -> None:
+        if state == VoiceState.IDLE or not message:
+            self.hide()
+            return
+        self.lbl.set_text(message)
+        color = {
+            VoiceState.LISTENING: "#EF4444",
+            VoiceState.TRANSCRIBING: "#38BDF8",
+            VoiceState.DOWNLOADING: "#F59E0B",
+            VoiceState.ERROR: "#F97316",
+        }.get(state, "#38BDF8")
+        self.dot.set_markup(f'<span foreground="{color}">●</span>')
+        self.win.show_all()
+        _, nat = self.win.get_preferred_size()
+        pw = max(180, nat.width)
+        display = Gdk.Display.get_default()
+        if display is not None:
+            mon = display.get_primary_monitor() or display.get_monitor(0)
+            if mon is not None:
+                geo = mon.get_workarea()
+                self.win.move(geo.x + (geo.width - pw) // 2, geo.y + 28)
+
+    def hide(self) -> None:
+        self.win.hide()
+
+
 class TeluguDualIBusEngine(IBus.Engine):
     def __init__(self) -> None:
         super().__init__()
@@ -201,6 +253,11 @@ class TeluguDualIBusEngine(IBus.Engine):
         self.lookup_table = IBus.LookupTable.new(6, 0, True, True)
         self.lookup_table.set_orientation(IBus.Orientation.HORIZONTAL)
         self.gtk_popup = GtkCandidatePopup(self._on_popup_clicked) if _GTK_AVAILABLE else None
+        self.gtk_voice = GtkVoiceOverlay() if _GTK_AVAILABLE else None
+        self.voice = VoiceTypingController(
+            on_state_change=lambda st, msg: GLib.idle_add(self._apply_voice_state, st, msg),
+            on_text=lambda txt: GLib.idle_add(self._commit_voice_text, txt),
+        )
 
         self.prop_list = IBus.PropList()
         self.sub_props = IBus.PropList()
@@ -229,9 +286,18 @@ class TeluguDualIBusEngine(IBus.Engine):
             sensitive=True,
             visible=True,
         )
+        self.prop_voice = IBus.Property(
+            key="voice.toggle",
+            prop_type=IBus.PropType.NORMAL,
+            label=IBus.Text.new_from_string("Voice Typing (F9)"),
+            tooltip=IBus.Text.new_from_string("Offline Telugu Voice Typing via whisper.cpp"),
+            sensitive=True,
+            visible=True,
+        )
         self.sub_props.append(self.prop_tanglish)
         self.sub_props.append(self.prop_inscript)
         self.sub_props.append(self.prop_english)
+        self.sub_props.append(self.prop_voice)
 
         self.mode_prop = IBus.Property(
             key="mode_menu",
@@ -240,13 +306,29 @@ class TeluguDualIBusEngine(IBus.Engine):
             symbol=IBus.Text.new_from_string("తె"),
             icon=self.icon_path,
             tooltip=IBus.Text.new_from_string(
-                "Telugu Dual Keyboard — Ctrl+Space: Cycle | CapsLock: Skip | \\word: EN"
+                "TeluguKey — Ctrl+Space: Cycle | CapsLock: Skip | F9: Voice | \\word: EN"
             ),
             sensitive=True,
             visible=True,
             sub_props=self.sub_props,
         )
         self.prop_list.append(self.mode_prop)
+
+    def _apply_voice_state(self, state: VoiceState, message: str) -> bool:
+        if self.gtk_voice is not None:
+            self.gtk_voice.show(state, message)
+            if state == VoiceState.ERROR:
+                GLib.timeout_add_seconds(4, lambda: (self.gtk_voice.hide(), False)[1])
+        elif message:
+            self.update_auxiliary_text(IBus.Text.new_from_string(message), True)
+        else:
+            self.hide_auxiliary_text()
+        return False
+
+    def _commit_voice_text(self, text: str) -> bool:
+        if text:
+            self.commit_text(IBus.Text.new_from_string(text))
+        return False
 
     def _on_popup_clicked(self, index: int) -> None:
         self.do_candidate_clicked(index, 1, 0)
@@ -359,6 +441,8 @@ class TeluguDualIBusEngine(IBus.Engine):
 
     def do_disable(self) -> None:
         self._commit_pending()
+        if self.gtk_voice is not None:
+            self.gtk_voice.hide()
 
     def do_reset(self) -> None:
         self.te_engine.reset_buffer()
@@ -396,6 +480,9 @@ class TeluguDualIBusEngine(IBus.Engine):
             self._commit_pending()
             self.te_engine.set_mode(InputMode.ENGLISH)
             self._update_mode_prop()
+        elif prop_name == "voice.toggle":
+            self._commit_pending()
+            self.voice.toggle()
         elif prop_name == "mode_menu":
             self._commit_pending()
             self.te_engine.cycle_mode()
@@ -412,6 +499,14 @@ class TeluguDualIBusEngine(IBus.Engine):
 
         if super_key:
             return False
+
+        # Voice typing toggle: F9 or Ctrl+Alt+V
+        if (keyval == IBus.KEY_F9 and not ctrl and not alt) or (
+            ctrl and alt and keyval in (IBus.KEY_v, IBus.KEY_V)
+        ):
+            self._commit_pending()
+            self.voice.toggle()
+            return True
 
         # Ctrl+Space cycles Tanglish -> Direct Telugu -> English Skip
         if ctrl and not alt and keyval == IBus.KEY_space:
@@ -522,10 +617,10 @@ class IMApp:
             icon_path = _find_icon()
             component = IBus.Component.new(
                 "org.freedesktop.IBus.TeluguDual",
-                "Telugu Dual Keyboard (Tanglish + Direct + Skip)",
-                "0.0.1",
+                "TeluguKey — Dual-Mode Telugu Keyboard (Tanglish + Direct + Skip + Voice)",
+                __version__,
                 "MIT",
-                "Telugu Dual Keyboard",
+                "TeluguKey",
                 "https://github.com/suvarnatimes/telugukey",
                 icon_path,
                 "ibus-telugu-dual",

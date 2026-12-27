@@ -19,7 +19,7 @@
     <Name URL="">Telugu Dual Keyboard</Name>
     <Copyright URL="">Copyright (c) 2026 suvarnatimes (MIT)</Copyright>
     <Author URL="">suvarnatimes</Author>
-    <Version URL="">0.0.1</Version>
+    <Version URL="">2.0.0</Version>
     <WebSite URL="https://github.com/suvarnatimes/telugukey">https://github.com/suvarnatimes/telugukey</WebSite>
     <Description URL="">Native Windows Language Bar keyboard for Telugu Dual Keyboard: Tanglish Phonetic, Direct InScript, and English Skip (Ctrl+Space / CapsLock / \\word).</Description>
   </Info>
@@ -47,7 +47,7 @@
     <Keyboard>
       <Name>Telugu Dual Keyboard</Name>
       <ID>telugukey</ID>
-      <Version>0.0.1</Version>
+      <Version>2.0.0</Version>
       <Languages>
         <Language ID="te">Telugu</Language>
       </Languages>

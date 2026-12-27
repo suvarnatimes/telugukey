@@ -3,7 +3,7 @@ c Generated from core/telugu_engine.py — https://github.com/suvarnatimes/telug
 store(&VERSION) '10.0'
 store(&NAME) 'Telugu Dual Keyboard'
 store(&COPYRIGHT) 'Copyright (c) 2026 suvarnatimes (MIT)'
-store(&KEYBOARDVERSION) '0.0.1'
+store(&KEYBOARDVERSION) '2.0.0'
 store(&TARGETS) 'windows'
 store(&BITMAP) 'telugukey.ico'
 

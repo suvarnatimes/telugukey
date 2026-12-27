@@ -10,10 +10,40 @@ import json
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+from .trie import PrefixTrie
+
 VIRAMA = "\u0C4D"  # ్
 ANUSVARA = "\u0C02"  # ం
 VISARGA = "\u0C03"  # ః
 CHANDRABINDU = "\u0C01"  # ఁ
+
+# Optional open-source indic-transliteration adapter (ITRANS / Harvard-Kyoto)
+try:
+    from indic_transliteration import sanscript as _sanscript  # type: ignore
+except Exception:
+    _sanscript = None
+
+
+def is_indic_transliteration_available() -> bool:
+    """Return True when the optional `indic-transliteration` package is installed."""
+    return _sanscript is not None
+
+
+def _indic_transliterate_candidates(text: str) -> List[str]:
+    """Return extra Telugu candidates using `indic-transliteration` (ITRANS / HK) when installed."""
+    if _sanscript is None or not text:
+        return []
+    out: List[str] = []
+    for scheme in (_sanscript.ITRANS, _sanscript.HK):
+        try:
+            conv = _sanscript.transliterate(text, scheme, _sanscript.TELUGU)
+            if conv and conv != text and conv not in out:
+                # Only keep pure non-ASCII transliterations (skip partial failures)
+                if all(ord(c) >= 0x0C00 or not c.isalpha() for c in conv):
+                    out.append(conv)
+        except Exception:
+            continue
+    return out
 
 
 class InputMode(str, Enum):
@@ -369,6 +399,8 @@ _WORDS_CACHE: Optional[Dict[str, str]] = None
 _FUZZY_WORDS_CACHE: Optional[Dict[str, List[str]]] = None
 _LEX_EXACT_CACHE: Optional[Dict[str, List[str]]] = None
 _LEX_PREFIX_CACHE: Optional[Dict[str, List[str]]] = None
+_EXACT_TRIE_CACHE: Optional[PrefixTrie] = None
+_FUZZY_TRIE_CACHE: Optional[PrefixTrie] = None
 
 
 def _fuzzy_tanglish_key(word: str) -> str:
@@ -486,11 +518,14 @@ def get_keymap_reference() -> Dict[str, Any]:
 def _load_word_lexicon() -> Tuple[Dict[str, str], Dict[str, List[str]], Dict[str, List[str]], Dict[str, List[str]]]:
     """Load curated Tanglish dictionary and 64k+ Telugu corpus lexicon lazily."""
     global _WORDS_CACHE, _FUZZY_WORDS_CACHE, _LEX_EXACT_CACHE, _LEX_PREFIX_CACHE
+    global _EXACT_TRIE_CACHE, _FUZZY_TRIE_CACHE
     if (
         _WORDS_CACHE is not None
         and _FUZZY_WORDS_CACHE is not None
         and _LEX_EXACT_CACHE is not None
         and _LEX_PREFIX_CACHE is not None
+        and _EXACT_TRIE_CACHE is not None
+        and _FUZZY_TRIE_CACHE is not None
     ):
         return _WORDS_CACHE, _FUZZY_WORDS_CACHE, _LEX_EXACT_CACHE, _LEX_PREFIX_CACHE
 
@@ -501,12 +536,17 @@ def _load_word_lexicon() -> Tuple[Dict[str, str], Dict[str, List[str]], Dict[str
     except OSError:
         words = {}
 
+    exact_trie = PrefixTrie(max_per_node=6)
+    fuzzy_trie = PrefixTrie(max_per_node=6)
     fuzzy: Dict[str, List[str]] = {}
-    for k, v in words.items():
+    for idx, (k, v) in enumerate(words.items()):
+        lk = k.lower()
+        exact_trie.insert(lk, v, rank=idx)
         fk = _fuzzy_tanglish_key(k)
         bucket = fuzzy.setdefault(fk, [])
         if v not in bucket:
             bucket.append(v)
+        fuzzy_trie.insert(fk, v, rank=idx)
 
     lex_exact: Dict[str, List[str]] = {}
     lex_prefix: Dict[str, List[str]] = {}
@@ -521,6 +561,7 @@ def _load_word_lexicon() -> Tuple[Dict[str, str], Dict[str, List[str]], Dict[str
                 if len(eb) < 6:
                     eb.append(w)
                 if idx < 18000:
+                    fuzzy_trie.insert(sk, w, rank=10000 + idx)
                     for plen in (3, 4, 5):
                         if len(sk) >= plen:
                             pb = lex_prefix.setdefault(sk[:plen], [])
@@ -533,7 +574,16 @@ def _load_word_lexicon() -> Tuple[Dict[str, str], Dict[str, List[str]], Dict[str
     _FUZZY_WORDS_CACHE = fuzzy
     _LEX_EXACT_CACHE = lex_exact
     _LEX_PREFIX_CACHE = lex_prefix
+    _EXACT_TRIE_CACHE = exact_trie
+    _FUZZY_TRIE_CACHE = fuzzy_trie
     return _WORDS_CACHE, _FUZZY_WORDS_CACHE, _LEX_EXACT_CACHE, _LEX_PREFIX_CACHE
+
+
+def get_trie_indexes() -> Tuple[PrefixTrie, PrefixTrie]:
+    """Return lazily loaded O(L) (exact_trie, fuzzy_trie) suggestion indexes."""
+    _load_word_lexicon()
+    assert _EXACT_TRIE_CACHE is not None and _FUZZY_TRIE_CACHE is not None
+    return _EXACT_TRIE_CACHE, _FUZZY_TRIE_CACHE
 
 
 def _add_unique(bucket: List[str], seen: set[str], candidate: str, limit: int) -> None:
@@ -571,7 +621,9 @@ def get_candidates(raw_buffer: str, max_results: int = 6) -> List[str]:
         telugu_cands.append(primary)
 
     tokens = _tokenize_tanglish(raw_buffer)
-    exact_words, fuzzy_words, lex_exact, lex_prefix = _load_word_lexicon()
+    exact_words, fuzzy_words, lex_exact, _lex_prefix = _load_word_lexicon()
+    exact_trie = _EXACT_TRIE_CACHE
+    fuzzy_trie = _FUZZY_TRIE_CACHE
     lower_buf = raw_buffer.lower()
     fuzzy_buf = _fuzzy_tanglish_key(raw_buffer)
 
@@ -584,6 +636,26 @@ def get_candidates(raw_buffer: str, max_results: int = 6) -> List[str]:
     if lower_buf in exact_words:
         _add_unique(telugu_cands, seen, exact_words[lower_buf], telugu_limit)
 
+    # Double-consonant geminate disambiguation (e.g. tt -> త్త / ట్ట, tta -> త్త / ట్ట, ch -> చ / ఛ)
+    if (
+        len(tokens) >= 2
+        and tokens[0][0] == "con"
+        and tokens[1][0] == "con"
+        and tokens[0][1] == tokens[1][1]
+        and tokens[0][1] in ("t", "d", "n", "l")
+    ):
+        retro_pair = {"t": "T", "d": "D", "n": "N", "l": "L"}[tokens[0][1]]
+        rest = "".join(t for _, t in tokens[2:])
+        if not rest:
+            _add_unique(telugu_cands, seen, transliterate_tanglish(retro_pair * 2 + "a"), telugu_limit)
+            _add_unique(telugu_cands, seen, transliterate_tanglish(tokens[0][1] * 2 + "a"), telugu_limit)
+        else:
+            _add_unique(telugu_cands, seen, transliterate_tanglish(retro_pair * 2 + rest), telugu_limit)
+
+    # Optional open-source indic-transliteration (ITRANS / HK) alternatives
+    for cand in _indic_transliterate_candidates(raw_buffer):
+        _add_unique(telugu_cands, seen, cand, telugu_limit)
+
     # Fuzzy social-Tanglish dictionary hit + 64k corpus exact skeleton hit
     if len(lower_buf) >= 3:
         for word in fuzzy_words.get(fuzzy_buf, ()):
@@ -591,36 +663,48 @@ def get_candidates(raw_buffer: str, max_results: int = 6) -> List[str]:
         for word in lex_exact.get(fuzzy_buf, ()):
             _add_unique(telugu_cands, seen, word, telugu_limit)
 
-    # Common Telugu word prefix suggestions from curated & 64k corpus (3+ chars at top)
+    # O(L) Trie prefix suggestions from curated & 64k+ corpus (3+ chars at top)
     if len(lower_buf) >= 3:
         lex_hits = 0
-        for k, word in exact_words.items():
-            if k.startswith(lower_buf) and lex_hits < 2:
+        if exact_trie is not None:
+            for word in exact_trie.prefix(lower_buf, limit=telugu_limit):
+                if lex_hits >= 2:
+                    break
                 before = len(telugu_cands)
                 _add_unique(telugu_cands, seen, word, telugu_limit)
                 if len(telugu_cands) > before:
                     lex_hits += 1
-        for pkey in (fuzzy_buf[:5], fuzzy_buf[:4], fuzzy_buf[:3]):
-            if len(pkey) >= 3:
-                for word in lex_prefix.get(pkey, ()):
-                    if lex_hits >= 3:
-                        break
-                    before = len(telugu_cands)
-                    _add_unique(telugu_cands, seen, word, telugu_limit)
-                    if len(telugu_cands) > before:
-                        lex_hits += 1
+        if fuzzy_trie is not None:
+            for word in fuzzy_trie.prefix(fuzzy_buf, limit=telugu_limit):
+                if lex_hits >= 3:
+                    break
+                before = len(telugu_cands)
+                _add_unique(telugu_cands, seen, word, telugu_limit)
+                if len(telugu_cands) > before:
+                    lex_hits += 1
+            if lex_hits < 3 and len(fuzzy_buf) > 3:
+                for pkey in (fuzzy_buf[:5], fuzzy_buf[:4], fuzzy_buf[:3]):
+                    if len(pkey) >= 3 and pkey != fuzzy_buf:
+                        for word in fuzzy_trie.prefix(pkey, limit=telugu_limit):
+                            if lex_hits >= 3:
+                                break
+                            before = len(telugu_cands)
+                            _add_unique(telugu_cands, seen, word, telugu_limit)
+                            if len(telugu_cands) > before:
+                                lex_hits += 1
 
-    # Single bare vowel: offer long/short + dictionary hits
+    # Single bare vowel: offer long/short + O(L) Trie dictionary hits
     if len(tokens) == 1 and tokens[0][0] == "vow":
         vow_tok = tokens[0][1]
         for alt in _VOWEL_ALTS.get(vow_tok, []):
             if alt in VOWELS:
                 _add_unique(telugu_cands, seen, VOWELS[alt], telugu_limit)
-        for k, word in exact_words.items():
-            if len(telugu_cands) >= telugu_limit:
-                break
-            if len(word) > 1 and k.startswith(lower_buf):
-                _add_unique(telugu_cands, seen, word, telugu_limit)
+        if exact_trie is not None:
+            for word in exact_trie.prefix(lower_buf, limit=telugu_limit):
+                if len(telugu_cands) >= telugu_limit:
+                    break
+                if len(word) > 1:
+                    _add_unique(telugu_cands, seen, word, telugu_limit)
 
     # Single bare consonant: offer inherent-'a' forms + consonant variants first
     if len(tokens) == 1 and tokens[0][0] == "con":
@@ -699,13 +783,12 @@ def get_candidates(raw_buffer: str, max_results: int = 6) -> List[str]:
     if len(tokens) > 1 and tokens[-1][0] == "con":
         _add_unique(telugu_cands, seen, transliterate_tanglish(raw_buffer + "a"), telugu_limit)
 
-    # Common Telugu word suggestions for 2-char prefixes (fill remaining slots)
-    if len(lower_buf) == 2:
-        for k, word in exact_words.items():
+    # Common Telugu word suggestions for 2-char prefixes via O(L) Trie (fill remaining slots)
+    if len(lower_buf) == 2 and exact_trie is not None:
+        for word in exact_trie.prefix(lower_buf, limit=telugu_limit):
             if len(telugu_cands) >= telugu_limit:
                 break
-            if k.startswith(lower_buf):
-                _add_unique(telugu_cands, seen, word, telugu_limit)
+            _add_unique(telugu_cands, seen, word, telugu_limit)
 
     # Mandatory rule: exact raw English input is ALWAYS the last option
     return telugu_cands[:telugu_limit] + [raw_buffer]

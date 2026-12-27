@@ -11,7 +11,7 @@ a = Analysis(
         (str(ROOT_DIR / "core"), "core"),
         (str(ROOT_DIR / "assets"), "assets"),
     ],
-    hiddenimports=[],
+    hiddenimports=["core.trie", "core.voice_typing"],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],

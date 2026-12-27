@@ -94,7 +94,7 @@ c Generated from core/telugu_engine.py — https://github.com/suvarnatimes/telug
 store(&VERSION) '10.0'
 store(&NAME) 'Telugu Dual Keyboard'
 store(&COPYRIGHT) 'Copyright (c) 2026 suvarnatimes (MIT)'
-store(&KEYBOARDVERSION) '0.0.1'
+store(&KEYBOARDVERSION) '2.0.0'
 store(&TARGETS) 'windows'
 store(&BITMAP) 'telugukey.ico'
 
@@ -319,7 +319,7 @@ def build_kps() -> str:
     <Name URL="">Telugu Dual Keyboard</Name>
     <Copyright URL="">Copyright (c) 2026 suvarnatimes (MIT)</Copyright>
     <Author URL="">suvarnatimes</Author>
-    <Version URL="">0.0.1</Version>
+    <Version URL="">2.0.0</Version>
     <WebSite URL="https://github.com/suvarnatimes/telugukey">https://github.com/suvarnatimes/telugukey</WebSite>
     <Description URL="">Native Windows Language Bar keyboard for Telugu Dual Keyboard: Tanglish Phonetic, Direct InScript, and English Skip (Ctrl+Space / CapsLock / \\word).</Description>
   </Info>
@@ -347,7 +347,7 @@ def build_kps() -> str:
     <Keyboard>
       <Name>Telugu Dual Keyboard</Name>
       <ID>telugukey</ID>
-      <Version>0.0.1</Version>
+      <Version>2.0.0</Version>
       <Languages>
         <Language ID="te">Telugu</Language>
       </Languages>

@@ -3,7 +3,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-VERSION="0.0.1"
+VERSION="${1:-$(python3 -c 'import sys; sys.path.insert(0, "'"$ROOT_DIR"'"); from core import __version__; print(__version__)')}"
 PKG_NAME="telugu-dual-keyboard_${VERSION}_all"
 BUILD_ROOT="$(mktemp -d)"
 STAGE="$BUILD_ROOT/$PKG_NAME"
@@ -21,6 +21,7 @@ mkdir -p \
   "$STAGE/usr/share/telugu-dual-keyboard/core" \
   "$STAGE/usr/share/telugu-dual-keyboard/linux" \
   "$STAGE/usr/share/doc/telugu-dual-keyboard"
+chmod 755 "$STAGE/DEBIAN"
 
 # 1. Core + IBus Engine
 cp -r "$ROOT_DIR/core/"* "$STAGE/usr/share/ibus-telugu-dual/core/"

@@ -18,11 +18,11 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "suvarnatimes"
             VALUE "FileDescription", "Telugu Dual Keyboard Native Windows TSF IME"
-            VALUE "FileVersion", "0.0.1.0"
+            VALUE "FileVersion", "2.0.0.0"
             VALUE "InternalName", "TeluguKeyTSF"
             VALUE "LegalCopyright", "Copyright (c) 2026 suvarnatimes (MIT)"
             VALUE "ProductName", "Telugu Dual Keyboard"
-            VALUE "ProductVersion", "0.0.1.0"
+            VALUE "ProductVersion", "2.0.0.0"
         END
     END
     BLOCK "VarFileInfo"
